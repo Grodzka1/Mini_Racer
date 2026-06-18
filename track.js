@@ -181,6 +181,34 @@ const nurburgringControlPoints = [
     { x: 220, y: 520, z: 0 }     // Döttinger Höhe
 ];
 
+const sharpControlPoints = [
+    { x: 220, y: 420, z: 0 },    // Start/Finish line
+    { x: 220, y: 280, z: 1 },    // North straight
+    { x: 250, y: 150, z: 4 },    // Turn 1 (Sharp Right)
+    { x: 320, y: 120, z: 6 },
+    { x: 420, y: 150, z: 8 },    // Chicane entry
+    { x: 480, y: 260, z: 2 },    // Chicane apex 1 (Left)
+    { x: 580, y: 260, z: -2 },   // Chicane apex 2 (Right)
+    { x: 700, y: 140, z: 5 },    // Loop entry
+    { x: 820, y: 120, z: 8 },
+    { x: 920, y: 150, z: 10 },   // Loop apex
+    { x: 960, y: 250, z: 5 },
+    { x: 920, y: 350, z: 0 },    // Loop exit
+    { x: 800, y: 380, z: -5 },   // Technical section
+    { x: 680, y: 450, z: -8 },
+    { x: 740, y: 550, z: -4 },
+    { x: 860, y: 580, z: 0 },    // Hairpin entry
+    { x: 950, y: 640, z: 4 },    // Hairpin apex 1
+    { x: 970, y: 700, z: 6 },    // Hairpin apex 2
+    { x: 910, y: 750, z: 4 },    // Hairpin exit curve
+    { x: 740, y: 730, z: 0 },    // Exit hairpin
+    { x: 580, y: 640, z: -2 },   // Slalom 1
+    { x: 440, y: 720, z: -5 },   // Slalom 2
+    { x: 320, y: 660, z: -2 },   // Slalom 3
+    { x: 240, y: 580, z: 0 },    // Final turn entry
+    { x: 220, y: 520, z: 0 }     // Final turn exit
+];
+
 const TRACK_CONFIGS = {
     oval: {
         name: "Simple Oval",
@@ -217,41 +245,10 @@ const TRACK_CONFIGS = {
         ],
         obstacles: []
     },
-    sharp: {
-        name: "Simple Oval (Alt)",
-        description: "A wide and stable alternative layout for beginner racers.",
-        aiNodes: [
-            { x: 200, y: 400 }, { x: 253, y: 287 }, { x: 400, y: 205 }, { x: 600, y: 175 },
-            { x: 800, y: 205 }, { x: 946, y: 287 }, { x: 1000, y: 400 }, { x: 946, y: 512 },
-            { x: 800, y: 595 }, { x: 600, y: 625 }, { x: 400, y: 595 }, { x: 253, y: 512 }
-        ],
-        outerWall: [
-            { x: 100, y: 400 }, { x: 167, y: 250 }, { x: 350, y: 140 }, { x: 600, y: 100 },
-            { x: 850, y: 140 }, { x: 1033, y: 250 }, { x: 1100, y: 400 }, { x: 1033, y: 550 },
-            { x: 850, y: 660 }, { x: 600, y: 700 }, { x: 350, y: 660 }, { x: 167, y: 550 }
-        ],
-        innerWall: [
-            { x: 300, y: 400 }, { x: 340, y: 325 }, { x: 450, y: 270 }, { x: 600, y: 250 },
-            { x: 750, y: 270 }, { x: 860, y: 325 }, { x: 900, y: 400 }, { x: 860, y: 475 },
-            { x: 750, y: 530 }, { x: 600, y: 550 }, { x: 450, y: 530 }, { x: 340, y: 475 }
-        ],
-        startLine: { p1: { x: 100, y: 400 }, p2: { x: 300, y: 400 } },
-        checkpoints: [
-            { p1: { x: 100, y: 400 }, p2: { x: 300, y: 400 } },
-            { p1: { x: 167, y: 250 }, p2: { x: 340, y: 325 } },
-            { p1: { x: 350, y: 140 }, p2: { x: 450, y: 270 } },
-            { p1: { x: 600, y: 100 }, p2: { x: 600, y: 250 } },
-            { p1: { x: 850, y: 140 }, p2: { x: 750, y: 270 } },
-            { p1: { x: 1033, y: 250 }, p2: { x: 860, y: 325 } },
-            { p1: { x: 1100, y: 400 }, p2: { x: 900, y: 400 } },
-            { p1: { x: 1033, y: 550 }, p2: { x: 860, y: 475 } },
-            { p1: { x: 850, y: 660 }, p2: { x: 750, y: 530 } },
-            { p1: { x: 600, y: 700 }, p2: { x: 600, y: 550 } },
-            { p1: { x: 350, y: 660 }, p2: { x: 450, y: 530 } },
-            { p1: { x: 167, y: 550 }, p2: { x: 340, y: 475 } }
-        ],
-        obstacles: []
-    },
+    sharp: Object.assign({
+        name: "Sharp Turns",
+        description: "A highly technical circuit featuring sharp turns, quick chicanes, and direction changes."
+    }, generateSplineTrack(sharpControlPoints, 105, 150)),
     grand: Object.assign({
         name: "Nürburgring Inspired Circuit",
         description: "A legendary, long flowing circuit with challenging elevations, fast sweepers, and technical corners."
