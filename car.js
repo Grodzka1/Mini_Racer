@@ -1,0 +1,426 @@
+// car.js
+// Handles car physics, inputs, AI navigation, drifting mechanics, and track collisions.
+
+const CAR_TYPES = {
+    fast: {
+        name: "Fast Car",
+        maxSpeed: 5.8,
+        acceleration: 0.09,
+        steerAngle: 0.024,
+        weight: 0.8,
+        color: "#00f0ff"
+    },
+    heavy: {
+        name: "Heavy Car",
+        maxSpeed: 3.8,
+        acceleration: 0.16,
+        steerAngle: 0.042,
+        weight: 1.6,
+        color: "#ffcc00"
+    },
+    balanced: {
+        name: "Balanced Car",
+        maxSpeed: 4.6,
+        acceleration: 0.12,
+        steerAngle: 0.032,
+        weight: 1.0,
+        color: "#00ff66"
+    }
+};
+
+const AI_DIFFICULTIES = {
+    easy: {
+        maxSpeedMult: 0.8,
+        accelMult: 0.7,
+        steerPrecision: 0.08,
+        mistakeChance: 0.02,
+        rubberBandForce: 0.15
+    },
+    normal: {
+        maxSpeedMult: 0.95,
+        accelMult: 0.9,
+        steerPrecision: 0.04,
+        mistakeChance: 0.01,
+        rubberBandForce: 0.1
+    },
+    hard: {
+        maxSpeedMult: 1.1,
+        accelMult: 1.1,
+        steerPrecision: 0.01,
+        mistakeChance: 0.002,
+        rubberBandForce: 0.05
+    }
+};
+
+class Car {
+    constructor(x, y, angle, color, controls, isAI = false, type = 'balanced', difficulty = 'normal') {
+        this.x = x;
+        this.y = y;
+        this.angle = angle; // in radians
+        this.color = color;
+        this.controls = controls; // e.g., { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' }
+        this.isAI = isAI;
+        this.type = type;
+        this.difficulty = difficulty;
+
+        // Stats from car type
+        const stats = CAR_TYPES[type];
+        const aiStats = AI_DIFFICULTIES[difficulty];
+
+        // Physics properties
+        this.width = 18;
+        this.height = 36;
+        this.speed = 0;
+        
+        const baseMaxSpeed = isAI ? 4.0 : stats.maxSpeed;
+        this.maxSpeed = isAI ? baseMaxSpeed * aiStats.maxSpeedMult : stats.maxSpeed;
+        this.baseMaxSpeed = this.maxSpeed; // Store for rubber-banding
+
+        this.acceleration = isAI ? stats.acceleration * aiStats.accelMult : stats.acceleration;
+        this.deceleration = 0.08;
+        this.friction = 0.04;
+        this.steerAngle = stats.steerAngle;
+        this.weight = stats.weight;
+        
+        // Drifting parameters
+        this.driftThreshold = 3.5; // speed above which drifting can happen
+        this.isDrifting = false;
+        
+        // For line intersection / collision
+        this.radius = 15;
+
+        // State & Progress
+        this.currentCheckpoint = 0;
+        this.lap = 1;
+        this.finished = false;
+        this.finishedTime = null;
+        this.driftTrail = []; // keeps recent drift mark positions
+
+        // AI properties
+        this.targetNodeIndex = 0;
+        this.aiStuckTime = 0;
+        this.mistakeTimer = 0;
+        this.mistakeOffset = 0;
+        this.recoveringFromWall = 0;
+    }
+
+    update(keys, track, playerCar = null) {
+        if (this.finished) {
+            // Decelerate to stop if crossed the line
+            this.speed -= this.friction * 2;
+            if (this.speed < 0) this.speed = 0;
+            this.move();
+            return;
+        }
+
+        if (this.isAI) {
+            this.updateAI(track, playerCar);
+        } else {
+            this.updatePlayer(keys);
+        }
+
+        this.move();
+        this.handleDrifting();
+        this.checkCheckpoints(track);
+        this.handleWallCollisions(track);
+        this.handleObstacleCollisions(track);
+    }
+
+    handleObstacleCollisions(track) {
+        if (!track.obstacles) return;
+
+        track.obstacles.forEach(obs => {
+            const dist = Math.hypot(this.x - obs.x, this.y - obs.y);
+            const minDist = this.radius + obs.radius;
+
+            if (dist < minDist) {
+                // Collision detected
+                const nx = (this.x - obs.x) / dist;
+                const ny = (this.y - obs.y) / dist;
+
+                // Reposition outside obstacle
+                this.x = obs.x + nx * minDist;
+                this.y = obs.y + ny * minDist;
+
+                // Penalize speed only if moving forward
+                if (this.speed > 0) {
+                    this.speed = -this.speed * 0.3;
+                }
+                this.spawnSparks = true;
+            }
+        });
+    }
+
+    updatePlayer(keys) {
+        // Accelerate
+        if (keys[this.controls.up]) {
+            this.speed += this.acceleration;
+            if (this.speed > this.maxSpeed) this.speed = this.maxSpeed;
+        }
+        // Brake / Reverse
+        else if (keys[this.controls.down]) {
+            this.speed -= this.acceleration;
+            if (this.speed < -this.maxSpeed / 2) this.speed = -this.maxSpeed / 2;
+        }
+        // Friction / Natural deceleration
+        else {
+            if (this.speed > 0) this.speed -= this.friction;
+            else if (this.speed < 0) this.speed += this.friction;
+            if (Math.abs(this.speed) < this.friction) this.speed = 0;
+        }
+
+        // Steer (only if moving)
+        if (this.speed !== 0) {
+            const currentSteer = this.steerAngle * (this.speed > 0 ? 1 : -1);
+            if (keys[this.controls.left]) {
+                this.angle -= currentSteer;
+            }
+            if (keys[this.controls.right]) {
+                this.angle += currentSteer;
+            }
+        }
+    }
+
+    updateAI(track, playerCar = null) {
+        const aiStats = AI_DIFFICULTIES[this.difficulty];
+
+        // Path following: Find vector to target node
+        const target = track.aiNodes[this.targetNodeIndex];
+        const dx = target.x - this.x;
+        const dy = target.y - this.y;
+        const distToTarget = Math.hypot(dx, dy);
+
+        // Advance to next node if close enough
+        if (distToTarget < 60) {
+            this.targetNodeIndex = (this.targetNodeIndex + 1) % track.aiNodes.length;
+        }
+
+        // 1. Rubber-banding system
+        if (playerCar) {
+            const distToPlayer = Math.hypot(this.x - playerCar.x, this.y - playerCar.y);
+            // If AI is far ahead, slow down. If far behind, speed up.
+            const distanceFactor = (distToPlayer - 300) / 1000; // Positive if AI ahead, negative if behind
+            const rubberBandEffect = Math.max(-0.2, Math.min(0.2, distanceFactor * aiStats.rubberBandForce));
+            this.maxSpeed = this.baseMaxSpeed * (1 - rubberBandEffect);
+        }
+
+        // 2. Mistake System
+        if (this.mistakeTimer > 0) {
+            this.mistakeTimer--;
+        } else if (Math.random() < aiStats.mistakeChance) {
+            this.mistakeTimer = 60 + Math.random() * 60; // Mistake lasts 1-2 seconds
+            this.mistakeOffset = (Math.random() - 0.5) * 0.5; // Random steering offset
+        }
+
+        // 3. Wall Recovery Logic
+        let targetAngle = Math.atan2(dy, dx);
+        if (this.recoveringFromWall > 0) {
+            this.recoveringFromWall--;
+            // Blend target angle with normal pointing away from wall
+            const normalAngle = Math.atan2(this.recoveryNormalY, this.recoveryNormalX);
+            targetAngle = targetAngle * 0.7 + normalAngle * 0.3;
+        }
+
+        // Apply mistake offset
+        if (this.mistakeTimer > 0) {
+            targetAngle += this.mistakeOffset;
+        }
+
+        let angleDiff = targetAngle - this.angle;
+        angleDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff));
+
+        // AI Steering
+        if (Math.abs(angleDiff) > aiStats.steerPrecision) {
+            this.angle += Math.sign(angleDiff) * this.steerAngle * 1.1;
+        }
+
+        // AI Acceleration / Braking
+        const turnIntensity = Math.abs(angleDiff);
+        let targetSpeed = turnIntensity > 0.4 ? this.maxSpeed * 0.5 : this.maxSpeed;
+        
+        // Mistake: unnecessarily reduce speed
+        if (this.mistakeTimer > 0 && Math.random() < 0.1) {
+            targetSpeed *= 0.7;
+        }
+
+        if (this.speed < targetSpeed) {
+            this.speed += this.acceleration * 0.8;
+        } else {
+            this.speed -= this.deceleration;
+        }
+
+        // Stuck recovery
+        if (Math.abs(this.speed) < 0.2) {
+            this.aiStuckTime++;
+            if (this.aiStuckTime > 120) {
+                this.speed = -1.5;
+                this.angle += 0.3;
+                if (this.aiStuckTime > 180) {
+                    this.aiStuckTime = 0;
+                }
+            }
+        } else {
+            this.aiStuckTime = 0;
+        }
+    }
+
+    move() {
+        this.x += Math.cos(this.angle) * this.speed;
+        this.y += Math.sin(this.angle) * this.speed;
+    }
+
+    handleDrifting() {
+        // Drifting triggers when speed is high and turning
+        // For simplicity: if speed is high, and a turn is active, mark drift
+        const speedRatio = Math.abs(this.speed) / this.maxSpeed;
+        
+        // We will activate drift marks and particles when speed is above threshold
+        if (speedRatio > 0.45 && Math.abs(this.speed) > this.driftThreshold) {
+            this.isDrifting = true;
+            // Record tire track position
+            const rearLeftX = this.x - Math.cos(this.angle) * (this.height / 2) + Math.sin(this.angle) * (this.width / 3);
+            const rearLeftY = this.y - Math.sin(this.angle) * (this.height / 2) - Math.cos(this.angle) * (this.width / 3);
+            const rearRightX = this.x - Math.cos(this.angle) * (this.height / 2) - Math.sin(this.angle) * (this.width / 3);
+            const rearRightY = this.y - Math.sin(this.angle) * (this.height / 2) + Math.cos(this.angle) * (this.width / 3);
+            
+            this.driftTrail.push({ x1: rearLeftX, y1: rearLeftY, x2: rearRightX, y2: rearRightY, alpha: 1.0 });
+            if (this.driftTrail.length > 150) {
+                this.driftTrail.shift();
+            }
+        } else {
+            this.isDrifting = false;
+        }
+    }
+
+    checkCheckpoints(track) {
+        // Determine line segment of checkpoint
+        const nextCPIndex = (this.currentCheckpoint + 1) % track.checkpoints.length;
+        const checkpoint = track.checkpoints[nextCPIndex];
+
+        // Check intersection of car front-to-back line or simple proximity
+        const p1 = checkpoint.p1;
+        const p2 = checkpoint.p2;
+
+        if (this.lineCircleIntersection(p1, p2, { x: this.x, y: this.y }, this.radius)) {
+            this.currentCheckpoint = nextCPIndex;
+            
+            // If crossed start/finish checkpoint (index 0)
+            if (this.currentCheckpoint === 0) {
+                if (this.lap < 3) {
+                    this.lap++;
+                } else {
+                    this.finished = true;
+                    this.finishedTime = Date.now();
+                }
+            }
+        }
+    }
+
+    lineCircleIntersection(p1, p2, circle, r) {
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const len = Math.hypot(dx, dy);
+        const u = ((circle.x - p1.x) * dx + (circle.y - p1.y) * dy) / (len * len);
+        
+        // Clamp to segment length
+        const clampedU = Math.max(0, Math.min(1, u));
+        const closestX = p1.x + clampedU * dx;
+        const closestY = p1.y + clampedU * dy;
+        
+        const dist = Math.hypot(circle.x - closestX, circle.y - closestY);
+        return dist < r;
+    }
+
+    handleWallCollisions(track) {
+        // Check collision against inner and outer walls
+        this.checkWall(track.outerWall, true);
+        this.checkWall(track.innerWall, false);
+    }
+
+    checkWall(wall, isOuter) {
+        for (let i = 0; i < wall.length; i++) {
+            const p1 = wall[i];
+            const p2 = wall[(i + 1) % wall.length];
+            
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const lenSq = dx * dx + dy * dy;
+            if (lenSq === 0) continue;
+
+            const u = ((this.x - p1.x) * dx + (this.y - p1.y) * dy) / lenSq;
+            const clampedU = Math.max(0, Math.min(1, u));
+            const closestX = p1.x + clampedU * dx;
+            const closestY = p1.y + clampedU * dy;
+            
+            const dist = Math.hypot(this.x - closestX, this.y - closestY);
+            
+            if (dist < this.radius) {
+                // Calculate normal pointing "inward" (left of segment for CCW)
+                const len = Math.sqrt(lenSq);
+                const nix = -dy / len;
+                const niy = dx / len;
+
+                // Corrective vector: always push towards the "safe" side
+                const pushX = isOuter ? nix : -nix;
+                const pushY = isOuter ? niy : -niy;
+
+                // Move car to exactly 'radius' distance from the wall on the safe side
+                this.x = closestX + pushX * this.radius;
+                this.y = closestY + pushY * this.radius;
+                
+                // Penalize speed only if moving forward
+                if (this.speed > 0) {
+                    this.speed = -this.speed * 0.2;
+                }
+                this.spawnSparks = true;
+
+                // AI Wall Recovery trigger
+                if (this.isAI) {
+                    this.recoveringFromWall = 30; // 0.5s of recovery steering
+                    this.recoveryNormalX = pushX;
+                    this.recoveryNormalY = pushY;
+                }
+            }
+        }
+    }
+
+    draw(ctx) {
+        // Draw drift trails
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < this.driftTrail.length; i++) {
+            const trail = this.driftTrail[i];
+            ctx.beginPath();
+            ctx.moveTo(trail.x1, trail.y1);
+            ctx.lineTo(trail.x2, trail.y2);
+            ctx.stroke();
+        }
+
+        // Draw car body with rotation
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle + Math.PI / 2);
+
+        // Neon shadow styling for the car
+        ctx.shadowColor = this.color;
+        ctx.shadowBlur = 12;
+
+        // Draw car chassis
+        ctx.fillStyle = this.color;
+        ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+
+        // Draw wheels
+        ctx.fillStyle = "#111111";
+        ctx.shadowBlur = 0; // Disable shadow for wheels
+        ctx.fillRect(-this.width / 2 - 2, -this.height / 3, 2, 8); // Front Left
+        ctx.fillRect(this.width / 2, -this.height / 3, 2, 8);  // Front Right
+        ctx.fillRect(-this.width / 2 - 2, this.height / 4, 2, 8);  // Rear Left
+        ctx.fillRect(this.width / 2, this.height / 4, 2, 8);   // Rear Right
+
+        // Draw front windshield (glow effect)
+        ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.fillRect(-this.width / 3, -this.height / 6, (this.width * 2) / 3, this.height / 6);
+
+        ctx.restore();
+    }
+}
