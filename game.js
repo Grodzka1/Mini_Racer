@@ -44,30 +44,13 @@ const p2Controls = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' };
 window.addEventListener("keydown", (e) => {
     keys[e.code] = true;
 
-    // Dismiss victory overlay on any key press
-    if (victoryOverlay && !victoryOverlay.classList.contains("hidden")) {
-        hideVictoryMessage();
-    }
-
     // Prevent default scrolling for arrow keys & space
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
     }
 });
 
-function hideVictoryMessage() {
-    if (victoryOverlay) {
-        victoryOverlay.classList.add("hidden");
-    }
-}
 
-function showVictoryMessage() {
-    if (victoryOverlay) {
-        victoryOverlay.classList.remove("hidden");
-        // Automatically hide after 4 seconds
-        setTimeout(hideVictoryMessage, 4000);
-    }
-}
 
 window.addEventListener("keyup", (e) => {
     keys[e.code] = false;
@@ -98,7 +81,7 @@ const carCards = document.querySelectorAll(".car-card");
 const trackCards = document.querySelectorAll(".track-card");
 const difficultyCards = document.querySelectorAll(".difficulty-card");
 const difficultyDesc = document.getElementById("difficulty-desc");
-const victoryOverlay = document.getElementById("victory-overlay");
+
 
 // Graphics Selection Listeners
 const btnGraphics2d = document.getElementById("btn-graphics-2d");
@@ -293,9 +276,9 @@ function initRace() {
 
     if (gameMode === 'single') {
         // Human player
-        const player = new Car(150, 420, -Math.PI / 2, p1Stats.color, p1Controls, false, p1CarType);
+        const player = new Car(180, 460, -Math.PI / 2, p1Stats.color, p1Controls, false, p1CarType);
         // AI Opponent with selected difficulty
-        const aiCar = new Car(100, 420, -Math.PI / 2, "#ff007f", null, true, 'balanced', selectedAIDifficulty);
+        const aiCar = new Car(260, 460, -Math.PI / 2, "#ff007f", null, true, 'balanced', selectedAIDifficulty);
         
         cars.push(player);
         cars.push(aiCar);
@@ -304,9 +287,9 @@ function initRace() {
         document.getElementById("hud-1v1").classList.add("hidden");
     } else {
         // Player 1
-        const p1 = new Car(150, 420, -Math.PI / 2, p1Stats.color, p1Controls, false, p1CarType);
+        const p1 = new Car(180, 460, -Math.PI / 2, p1Stats.color, p1Controls, false, p1CarType);
         // Player 2 - Uses its own selected type and color
-        const p2 = new Car(100, 420, -Math.PI / 2, p2Stats.color === p1Stats.color ? "#ff007f" : p2Stats.color, p2Controls, false, p2CarType);
+        const p2 = new Car(260, 460, -Math.PI / 2, p2Stats.color === p1Stats.color ? "#ff007f" : p2Stats.color, p2Controls, false, p2CarType);
         
         cars.push(p1);
         cars.push(p2);
@@ -500,16 +483,24 @@ function checkCarCollision(car1, car2) {
     const dist = Math.hypot(car1.x - car2.x, car1.y - car2.y);
     const minDist = car1.radius + car2.radius;
     if (dist < minDist) {
+        // Prevent division by zero if cars are exactly at the same spot
+        if (dist < 0.01) {
+            car1.x += 1;
+            car2.x -= 1;
+            return;
+        }
+
         // Elastic / simple bounce collision resolution
         const nx = (car1.x - car2.x) / dist;
         const ny = (car1.y - car2.y) / dist;
         
-        // Overlap correction
+        // Overlap correction (capped to max 8 pixels per frame to prevent teleportation/jumping)
         const overlap = minDist - dist;
-        car1.x += nx * overlap * 0.5;
-        car1.y += ny * overlap * 0.5;
-        car2.x -= nx * overlap * 0.5;
-        car2.y -= ny * overlap * 0.5;
+        const correction = Math.min(8, overlap * 0.5);
+        car1.x += nx * correction;
+        car1.y += ny * correction;
+        car2.x -= nx * correction;
+        car2.y -= ny * correction;
         
         // Swap speeds with factor based on weight
         // Heavier cars lose less speed and push others more
@@ -550,9 +541,7 @@ function endRace() {
         winnerAnnounce.style.textShadow = p1Won ? "0 0 15px var(--neon-blue)" : "0 0 15px var(--neon-pink)";
     }
 
-    if (isWin) {
-        showVictoryMessage();
-    }
+
 
     sortedCars.forEach((car, index) => {
         const row = document.createElement("div");

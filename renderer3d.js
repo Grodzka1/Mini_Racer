@@ -9,7 +9,7 @@ class Renderer3D {
         this.camDistance = 90; // Frame more of the track and surroundings
         this.roadsideObjects = [];
         this.denseSegments = [];
-        this.currentTrackType = null;
+        this.currentTrackOuterWall = null;
 
         // Lazy Three.js initialization parameters
         this.threeInitialized = false;
@@ -17,7 +17,6 @@ class Renderer3D {
         this.lfaCanvas.width = 512;
         this.lfaCanvas.height = 512;
         this.lfaLoaded = false;
-        this.lfaModel = null;
         this.proceduralCar = null;
     }
 
@@ -31,59 +30,100 @@ class Renderer3D {
             metalness: 0.8
         });
 
-        // Lower body base
-        const lowerBodyGeom = new THREE.BoxGeometry(1.6, 0.4, 4.0);
-        const lowerBody = new THREE.Mesh(lowerBodyGeom, bodyMat);
-        lowerBody.name = "carBody";
-        lowerBody.position.y = 0.3;
-        carGroup.add(lowerBody);
-
-        // Slanted hood
-        const hoodGeom = new THREE.BoxGeometry(1.5, 0.25, 1.4);
-        const hood = new THREE.Mesh(hoodGeom, bodyMat);
-        hood.name = "carBody";
-        hood.position.set(0, 0.35, 1.3);
-        hood.rotation.x = -0.08;
-        carGroup.add(hood);
-
-        // Glass cabin
-        const cabinGeom = new THREE.BoxGeometry(1.2, 0.5, 1.8);
+        // Glass material for windows
         const glassMat = new THREE.MeshStandardMaterial({
             color: 0x111122,
             roughness: 0.1,
             metalness: 0.9,
             transparent: true,
-            opacity: 0.8
+            opacity: 0.85
         });
-        const cabin = new THREE.Mesh(cabinGeom, glassMat);
-        cabin.position.set(0, 0.7, -0.2);
-        carGroup.add(cabin);
 
-        // Spoiler Wing
-        const spoilerWingGeom = new THREE.BoxGeometry(1.7, 0.08, 0.4);
-        const wingMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 });
-        const wing = new THREE.Mesh(spoilerWingGeom, wingMat);
-        wing.position.set(0, 0.75, -1.8);
+        const blackTrimMat = new THREE.MeshStandardMaterial({
+            color: 0x111111,
+            roughness: 0.5
+        });
+
+        // 1. Lower Body (Chassis base)
+        const lowerBodyGeom = new THREE.BoxGeometry(1.6, 0.35, 4.0);
+        const lowerBody = new THREE.Mesh(lowerBodyGeom, bodyMat);
+        lowerBody.name = "carBody";
+        lowerBody.position.y = 0.35;
+        carGroup.add(lowerBody);
+
+        // 2. Slanted Hood
+        const hoodGeom = new THREE.BoxGeometry(1.5, 0.2, 1.4);
+        const hood = new THREE.Mesh(hoodGeom, bodyMat);
+        hood.name = "carBody";
+        hood.position.set(0, 0.45, 1.3);
+        hood.rotation.x = -0.08;
+        carGroup.add(hood);
+
+        // 3. Cabin Roof
+        const roofGeom = new THREE.BoxGeometry(1.1, 0.05, 1.4);
+        const roof = new THREE.Mesh(roofGeom, bodyMat);
+        roof.name = "carBody";
+        roof.position.set(0, 0.95, -0.2);
+        carGroup.add(roof);
+
+        // 4. Windshield (front window)
+        const windshieldGeom = new THREE.BoxGeometry(1.1, 0.45, 0.05);
+        const windshield = new THREE.Mesh(windshieldGeom, glassMat);
+        windshield.position.set(0, 0.75, 0.6);
+        windshield.rotation.x = -0.6; // Slanted back
+        carGroup.add(windshield);
+
+        // 5. Rear Window
+        const rearWindowGeom = new THREE.BoxGeometry(1.1, 0.45, 0.05);
+        const rearWindow = new THREE.Mesh(rearWindowGeom, glassMat);
+        rearWindow.position.set(0, 0.75, -1.0);
+        rearWindow.rotation.x = 0.6; // Slanted forward
+        carGroup.add(rearWindow);
+
+        // 6. Side Windows (Left & Right)
+        const sideWindowGeom = new THREE.BoxGeometry(0.05, 0.4, 1.4);
+        const sideWindowL = new THREE.Mesh(sideWindowGeom, glassMat);
+        sideWindowL.position.set(-0.55, 0.72, -0.2);
+        const sideWindowR = sideWindowL.clone();
+        sideWindowR.position.x = 0.55;
+        carGroup.add(sideWindowL);
+        carGroup.add(sideWindowR);
+
+        // 7. Front Bumper
+        const frontBumperGeom = new THREE.BoxGeometry(1.62, 0.25, 0.25);
+        const frontBumper = new THREE.Mesh(frontBumperGeom, blackTrimMat);
+        frontBumper.position.set(0, 0.25, 2.05);
+        carGroup.add(frontBumper);
+
+        // 8. Rear Bumper
+        const rearBumperGeom = new THREE.BoxGeometry(1.62, 0.25, 0.25);
+        const rearBumper = new THREE.Mesh(rearBumperGeom, blackTrimMat);
+        rearBumper.position.set(0, 0.25, -2.05);
+        carGroup.add(rearBumper);
+
+        // 9. Small Spoiler
+        const spoilerWingGeom = new THREE.BoxGeometry(1.7, 0.05, 0.35);
+        const wing = new THREE.Mesh(spoilerWingGeom, blackTrimMat);
+        wing.position.set(0, 0.68, -1.9);
         carGroup.add(wing);
 
-        // Spoiler Supports
-        const spoilerSupportGeom = new THREE.BoxGeometry(0.1, 0.3, 0.1);
-        const supportL = new THREE.Mesh(spoilerSupportGeom, wingMat);
-        supportL.position.set(-0.6, 0.55, -1.8);
+        const spoilerSupportGeom = new THREE.BoxGeometry(0.1, 0.18, 0.15);
+        const supportL = new THREE.Mesh(spoilerSupportGeom, blackTrimMat);
+        supportL.position.set(-0.6, 0.56, -1.9);
         const supportR = supportL.clone();
         supportR.position.x = 0.6;
         carGroup.add(supportL);
         carGroup.add(supportR);
 
-        // Cylindrical Wheels with Rims
+        // 10. Wheels & Rims
         const wheelGeom = new THREE.CylinderGeometry(0.38, 0.38, 0.35, 16);
-        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.7 });
-        const rimMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.9, roughness: 0.1 });
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.85 });
+        const rimMat = new THREE.MeshStandardMaterial({ color: 0x8c8c8c, metalness: 0.9, roughness: 0.15 });
         
         const wheelLGeom = new THREE.Group();
         const tireL = new THREE.Mesh(wheelGeom, wheelMat);
         tireL.rotation.z = Math.PI / 2;
-        const rimL = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.36, 8), rimMat);
+        const rimL = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.36, 8), rimMat);
         rimL.rotation.z = Math.PI / 2;
         wheelLGeom.add(tireL);
         wheelLGeom.add(rimL);
@@ -102,21 +142,21 @@ class Renderer3D {
         carGroup.add(rearLeft);
         carGroup.add(rearRight);
 
-        // Headlights
-        const headlightGeom = new THREE.BoxGeometry(0.2, 0.1, 0.1);
-        const headlightMat = new THREE.MeshBasicMaterial({ color: 0xffffaa });
+        // 11. Headlights
+        const headlightGeom = new THREE.BoxGeometry(0.25, 0.1, 0.1);
+        const headlightMat = new THREE.MeshBasicMaterial({ color: 0xffffee });
         const headlightL = new THREE.Mesh(headlightGeom, headlightMat);
-        headlightL.position.set(-0.6, 0.38, 2.0);
+        headlightL.position.set(-0.6, 0.38, 2.15);
         const headlightR = headlightL.clone();
         headlightR.position.x = 0.6;
         carGroup.add(headlightL);
         carGroup.add(headlightR);
 
-        // Taillights
-        const taillightGeom = new THREE.BoxGeometry(0.3, 0.08, 0.1);
-        const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+        // 12. Taillights
+        const taillightGeom = new THREE.BoxGeometry(0.35, 0.08, 0.1);
+        const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff0022 });
         const taillightL = new THREE.Mesh(taillightGeom, taillightMat);
-        taillightL.position.set(-0.5, 0.38, -2.0);
+        taillightL.position.set(-0.5, 0.38, -2.15);
         const taillightR = taillightL.clone();
         taillightR.position.x = 0.5;
         carGroup.add(taillightL);
@@ -131,17 +171,17 @@ class Renderer3D {
 
         this.lfaScene = new THREE.Scene();
         this.lfaCamera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-        this.lfaCamera.position.set(0, 4.0, -4.0); // Angled down towards the car
-        this.lfaCamera.lookAt(0, 0.4, 0.6);
+        this.lfaCamera.position.set(0, 5.5, -7.0); // Angled down towards the car
+        this.lfaCamera.lookAt(0, 0.5, 0.5);
 
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
         this.lfaScene.add(ambientLight);
 
         const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
         dirLight.position.set(5, 10, -5);
         this.lfaScene.add(dirLight);
 
-        const fillLight = new THREE.DirectionalLight(0x00f0ff, 0.5);
+        const fillLight = new THREE.DirectionalLight(0x00f0ff, 0.6);
         fillLight.position.set(-5, 2, 5);
         this.lfaScene.add(fillLight);
 
@@ -159,74 +199,36 @@ class Renderer3D {
         // Create procedural car immediately (instantly available, zero-CORS)
         this.proceduralCar = this.createProceduralCar(0x00f0ff);
         this.lfaScene.add(this.proceduralCar);
-        this.lfaLoaded = true;
-
-        const loader = new THREE.GLTFLoader();
-        loader.load('assets/models/2012_lexus_lfa_nurburgring_package.glb', (gltf) => {
-            this.lfaModel = gltf.scene;
-            this.lfaScene.add(this.lfaModel);
-
-            const box = new THREE.Box3().setFromObject(this.lfaModel);
-            const center = box.getCenter(new THREE.Vector3());
-            const size = box.getSize(new THREE.Vector3());
-
-            // Center geometry at origin
-            this.lfaModel.position.x = -center.x;
-            this.lfaModel.position.y = -box.min.y; // bottom at y=0
-            this.lfaModel.position.z = -center.z;
-
-            // Auto-scale to length of 4 units
-            const maxDim = Math.max(size.x, size.y, size.z);
-            const scaleFactor = 4.0 / maxDim;
-            this.lfaModel.scale.set(scaleFactor, scaleFactor, scaleFactor);
-
-            // The car should face forward (along +Z) when camera looks from behind
-            this.lfaModel.rotation.y = Math.PI;
-
-            // Swap out procedural car
-            if (this.proceduralCar.parent) {
-                this.lfaScene.remove(this.proceduralCar);
-            }
-        }, undefined, (err) => {
-            console.error('Error loading Lexus LFA model (falling back to procedural car):', err);
-        });
+        this.lfaLoaded = true; // Set to true permanently since we only use procedural now
 
         this.threeInitialized = true;
     }
 
     renderLFA(steerAngle, colorHex) {
-        // Swap model or fallback
-        const activeCar = this.lfaModel || this.proceduralCar;
-        if (!activeCar) return;
+        if (!this.proceduralCar) return;
 
-        if (this.lfaModel) {
-            if (this.proceduralCar.parent) this.lfaScene.remove(this.proceduralCar);
-            if (!this.lfaModel.parent) this.lfaScene.add(this.lfaModel);
-        } else {
-            if (!this.proceduralCar.parent) this.lfaScene.add(this.proceduralCar);
-            
-            // Dynamic color update for procedural model
-            if (colorHex) {
-                this.proceduralCar.traverse(child => {
-                    if (child.isMesh && child.material && child.name === "carBody") {
-                        child.material.color.set(colorHex);
-                    }
-                });
-            }
+        // Dynamic color update for procedural model
+        if (colorHex) {
+            this.proceduralCar.traverse(child => {
+                if (child.isMesh && child.material && child.name === "carBody") {
+                    child.material.color.set(colorHex);
+                }
+            });
         }
 
         // Apply rotation and body roll based on steerAngle
-        activeCar.rotation.y = Math.PI + steerAngle;
-        activeCar.rotation.z = -steerAngle * 0.2; // slight body roll
+        this.proceduralCar.rotation.y = steerAngle;
+        this.proceduralCar.rotation.z = -steerAngle * 0.2; // slight body roll
 
         this.lfaRenderer.render(this.lfaScene, this.lfaCamera);
     }
 
     // Subdivides the track walls into dense segments for rendering
     buildDenseSegments(track) {
-        if (this.currentTrackType === track.constructor.name && this.denseSegments.length > 0) {
+        if (this.currentTrackOuterWall === track.outerWall && this.denseSegments.length > 0) {
             return;
         }
+        this.currentTrackOuterWall = track.outerWall;
         this.denseSegments = [];
         this.roadsideObjects = [];
 
@@ -312,13 +314,14 @@ class Renderer3D {
         const transX = dx * (-Math.sin(camAngle)) + dy * Math.cos(camAngle);
         const transZ = dx * Math.cos(camAngle) + dy * Math.sin(camAngle);
 
-        if (transZ <= 2) {
-            return null; // Behind camera
-        }
-
-        const scale = this.fov / transZ;
+        // Clamp transZ to a minimum of 2 to keep the road mesh continuous.
+        // This prevents nearby segments from returning null and disappearing around/below the player.
+        const clampedZ = Math.max(2, transZ);
+        const scale = this.fov / clampedZ;
         const projX = width / 2 + transX * scale;
-        const projY = height / 2 + (this.camHeight - worldZ) * scale;
+        // Shift horizon Y up to 25% of viewport height
+        const horizonY = height * 0.25;
+        const projY = horizonY + (this.camHeight - worldZ) * scale;
 
         return {
             x: projX,
@@ -382,14 +385,14 @@ class Renderer3D {
         ctx.fillStyle = "#080610";
         ctx.fillRect(0, yOffset, width, height);
 
-        // Draw ground grid plane (3D horizon line is at yOffset + height / 2)
+        // Draw ground grid plane (3D horizon line is at yOffset + height * 0.25)
         ctx.fillStyle = "#04160d";
-        ctx.fillRect(0, yOffset + height / 2, width, height / 2);
+        ctx.fillRect(0, yOffset + height * 0.25, width, height * 0.75);
 
         // Draw distant horizon line grid for movement feel
         ctx.strokeStyle = "rgba(0, 240, 255, 0.08)";
         ctx.lineWidth = 1;
-        const horizonY = yOffset + height / 2;
+        const horizonY = yOffset + height * 0.25;
         ctx.beginPath();
         ctx.moveTo(0, horizonY);
         ctx.lineTo(width, horizonY);
@@ -409,21 +412,25 @@ class Renderer3D {
             const p3 = this.project(s2.inner.x, s2.inner.y, 0, camX, camY, camAngle, width, height, yOffset);
             const p4 = this.project(s2.outer.x, s2.outer.y, 0, camX, camY, camAngle, width, height, yOffset);
 
-            if (p1 && p2 && p3 && p4) {
-                const depth = (p1.depth + p2.depth + p3.depth + p4.depth) / 4;
-                drawTasks.push({
-                    depth: depth,
-                    type: 'road',
-                    points: [p1, p2, p3, p4],
-                    index: j
-                });
+            // Skip the road segment only if all 4 vertices are completely behind the camera.
+            // This prevents road disappearing or popping out under/around the car.
+            if (p1.depth < -150 && p2.depth < -150 && p3.depth < -150 && p4.depth < -150) {
+                continue;
             }
+
+            const depth = (p1.depth + p2.depth + p3.depth + p4.depth) / 4;
+            drawTasks.push({
+                depth: depth,
+                type: 'road',
+                points: [p1, p2, p3, p4],
+                index: j
+            });
         }
 
-        // 2. Add roadside objects to draw tasks
+        // 2. Add roadside objects to draw tasks (only if in front of camera)
         this.roadsideObjects.forEach(obj => {
             const p = this.project(obj.x, obj.y, 0, camX, camY, camAngle, width, height, yOffset);
-            if (p) {
+            if (p && p.depth >= 0) {
                 drawTasks.push({
                     depth: p.depth,
                     type: 'object',
@@ -433,11 +440,11 @@ class Renderer3D {
             }
         });
 
-        // 3. Add other cars to draw tasks
+        // 3. Add other cars to draw tasks (only if in front of or slightly behind camera)
         cars.forEach(car => {
             // Project car's position
             const p = this.project(car.x, car.y, 0, camX, camY, camAngle, width, height, yOffset);
-            if (p) {
+            if (p && p.depth >= -50) {
                 drawTasks.push({
                     depth: p.depth,
                     type: 'car',
@@ -447,10 +454,10 @@ class Renderer3D {
             }
         });
 
-        // 4. Add particles to draw tasks
+        // 4. Add particles to draw tasks (only if in front of camera)
         particles.forEach(part => {
             const p = this.project(part.x, part.y, 0, camX, camY, camAngle, width, height, yOffset);
-            if (p) {
+            if (p && p.depth >= 0) {
                 drawTasks.push({
                     depth: p.depth,
                     type: 'particle',
@@ -460,12 +467,27 @@ class Renderer3D {
             }
         });
 
-        // Sort tasks by depth descending (furthest first)
-        drawTasks.sort((a, b) => b.depth - a.depth);
+        // Separate tasks by type and sort each category by depth descending (furthest first)
+        const roadTasks = drawTasks.filter(t => t.type === 'road').sort((a, b) => b.depth - a.depth);
+        const objectTasks = drawTasks.filter(t => t.type === 'object').sort((a, b) => b.depth - a.depth);
+        const carTasks = drawTasks.filter(t => t.type === 'car').sort((a, b) => b.depth - a.depth);
+        const particleTasks = drawTasks.filter(t => t.type === 'particle').sort((a, b) => b.depth - a.depth);
+
+        // Render according to strict requirements:
+        // 1. Draw road first.
+        // 2. Draw roadside objects second.
+        // 3. Draw cars after the road.
+        // 4. Draw particles last.
+        const orderedTasks = [...roadTasks, ...objectTasks, ...carTasks, ...particleTasks];
 
         // Execute draw tasks
-        drawTasks.forEach(task => {
-            if (task.depth > 1600) return; // Farther cutoff to keep road visible
+        orderedTasks.forEach(task => {
+            // Far cutoff: practically infinite (100,000) for road segments, original (1600) for other tasks
+            if (task.type === 'road') {
+                if (task.depth > 100000) return;
+            } else {
+                if (task.depth > 1600) return;
+            }
 
             if (task.type === 'road') {
                 const pts = task.points;
@@ -559,26 +581,31 @@ class Renderer3D {
                 const w = (car.width * 2.5) * p.scale;
                 const h = (car.height * 1.5) * p.scale;
 
-                if (this.lfaLoaded) {
-                    // Render the 3D Lexus LFA model from offscreen renderer
-                    let steerAngle = 0;
-                    if (car.speed !== 0) {
-                        if (!car.isAI) {
-                            if (keys[car.controls.left]) steerAngle = -0.18;
-                            if (keys[car.controls.right]) steerAngle = 0.18;
-                        } else {
-                            steerAngle = Math.sin(Date.now() / 400) * 0.08; // dynamic AI steer sway
-                        }
+                // Calculate steer angle
+                let steerAngle = 0;
+                if (car.speed !== 0) {
+                    if (!car.isAI) {
+                        if (keys[car.controls.left]) steerAngle = -0.18;
+                        if (keys[car.controls.right]) steerAngle = 0.18;
+                    } else {
+                        steerAngle = Math.sin(Date.now() / 400) * 0.08; // dynamic AI steer sway
                     }
+                }
+
+                if (this.lfaLoaded) {
+                    // Render the procedural sports car model to lfaCanvas
                     this.renderLFA(steerAngle, car.color);
 
                     ctx.save();
-                    // Center and scale image to be proportional to the track width
-                    const carScale = 0.85;
-                    ctx.drawImage(this.lfaCanvas, p.x - (w * carScale) / 2, p.y - h * carScale, w * carScale, h * carScale);
+                    const carScale = 0.7; // Smaller scale so it fits the track perfectly
+                    const drawW = w * carScale;
+                    const drawH = h * carScale;
+                    // Correct the vertical offset so that the wheels touch the road (based on new camera angle)
+                    const yOffsetCorrection = drawH * 0.195;
+                    ctx.drawImage(this.lfaCanvas, p.x - drawW / 2, p.y - drawH + yOffsetCorrection, drawW, drawH);
                     ctx.restore();
                 } else {
-                    // Draw a clean shadow for the car if model is not loaded yet
+                    // Draw a clean shadow for the car if absolutely nothing is loaded
                     ctx.save();
                     ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
                     ctx.beginPath();

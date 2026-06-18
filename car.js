@@ -86,8 +86,8 @@ class Car {
         this.driftThreshold = 3.5; // speed above which drifting can happen
         this.isDrifting = false;
         
-        // For line intersection / collision
-        this.radius = 15;
+        // For line intersection / collision (reduced from 15 for a tighter, more precise hitbox)
+        this.radius = 10;
 
         // State & Progress
         this.currentCheckpoint = 0;
@@ -102,6 +102,12 @@ class Car {
         this.mistakeTimer = 0;
         this.mistakeOffset = 0;
         this.recoveringFromWall = 0;
+
+        // Position safety history
+        this.lastSafeX = x;
+        this.lastSafeY = y;
+        this.prevX = x;
+        this.prevY = y;
     }
 
     update(keys, track, playerCar = null) {
@@ -113,17 +119,44 @@ class Car {
             return;
         }
 
+        // Store lastSafeX and lastSafeY before applying new movement
+        if (!isNaN(this.x) && !isNaN(this.y) && isFinite(this.x) && isFinite(this.y)) {
+            this.lastSafeX = this.x;
+            this.lastSafeY = this.y;
+        }
+
         if (this.isAI) {
             this.updateAI(track, playerCar);
         } else {
             this.updatePlayer(keys);
         }
 
+        // Save prevX and prevY right before movement
+        this.prevX = this.x;
+        this.prevY = this.y;
+
         this.move();
         this.handleDrifting();
         this.checkCheckpoints(track);
         this.handleWallCollisions(track);
         this.handleObstacleCollisions(track);
+
+        // Safety checks for NaN or Infinity
+        if (isNaN(this.x) || isNaN(this.y) || !isFinite(this.x) || !isFinite(this.y)) {
+            console.warn(`[Teleport Prevented] NaN/Infinity position detected (${this.x}, ${this.y}). Restoring to lastSafe (${this.lastSafeX}, ${this.lastSafeY})`);
+            this.x = this.lastSafeX;
+            this.y = this.lastSafeY;
+            this.speed = 0;
+        }
+
+        // Jump protection: if the car moves more than 60 pixels in a single frame, restore lastSafe
+        const totalCorrection = Math.hypot(this.x - this.lastSafeX, this.y - this.lastSafeY);
+        if (totalCorrection > 60) {
+            console.warn(`[Teleport Prevented] Jump of ${totalCorrection.toFixed(2)}px detected. Restoring to lastSafe (${this.lastSafeX}, ${this.lastSafeY})`);
+            this.x = this.lastSafeX;
+            this.y = this.lastSafeY;
+            this.speed = 0;
+        }
     }
 
     handleObstacleCollisions(track) {
@@ -134,13 +167,37 @@ class Car {
             const minDist = this.radius + obs.radius;
 
             if (dist < minDist) {
-                // Collision detected
+                // Prevent division by zero
+                if (dist < 0.01) return;
+
                 const nx = (this.x - obs.x) / dist;
                 const ny = (this.y - obs.y) / dist;
 
-                // Reposition outside obstacle
-                this.x = obs.x + nx * minDist;
-                this.y = obs.y + ny * minDist;
+                const targetX = obs.x + nx * minDist;
+                const targetY = obs.y + ny * minDist;
+
+                const corrX = targetX - this.x;
+                const corrY = targetY - this.y;
+                const corrDist = Math.hypot(corrX, corrY);
+
+                // Revert to lastSafe position if obstacle correction is too large
+                if (corrDist > this.radius * 2.0) {
+                    console.warn(`[Teleport Prevented] Obstacle collision correction too large: ${corrDist.toFixed(2)}px. Reverting to lastSafe.`);
+                    this.x = this.lastSafeX;
+                    this.y = this.lastSafeY;
+                    this.speed = 0;
+                    return;
+                }
+
+                // Limit push-back distance per frame to prevent jumping
+                const maxPush = 8;
+                if (corrDist > maxPush) {
+                    this.x += (corrX / corrDist) * maxPush;
+                    this.y += (corrY / corrDist) * maxPush;
+                } else {
+                    this.x = targetX;
+                    this.y = targetY;
+                }
 
                 // Penalize speed only if moving forward
                 if (this.speed > 0) {
@@ -355,30 +412,37 @@ class Car {
             const dist = Math.hypot(this.x - closestX, this.y - closestY);
             
             if (dist < this.radius) {
-                // Calculate normal pointing "inward" (left of segment for CCW)
+                // Restore previous safe position before moving
+                this.x = this.prevX;
+                this.y = this.prevY;
+
+                // Prevent division by zero or NaN in normal calculation
                 const len = Math.sqrt(lenSq);
-                const nix = -dy / len;
-                const niy = dx / len;
+                if (len >= 0.01) {
+                    const nix = -dy / len;
+                    const niy = dx / len;
 
-                // Corrective vector: always push towards the "safe" side
-                const pushX = isOuter ? nix : -nix;
-                const pushY = isOuter ? niy : -niy;
+                    // Corrective vector: always push towards the "safe" side
+                    const pushX = isOuter ? nix : -nix;
+                    const pushY = isOuter ? niy : -niy;
 
-                // Move car to exactly 'radius' distance from the wall on the safe side
-                this.x = closestX + pushX * this.radius;
-                this.y = closestY + pushY * this.radius;
-                
-                // Penalize speed only if moving forward
-                if (this.speed > 0) {
-                    this.speed = -this.speed * 0.2;
+                    // Add small bounce-back only (maximum 3 pixels) away from the wall
+                    this.x += pushX * 3;
+                    this.y += pushY * 3;
                 }
+
+                // Reduce speed strongly after wall hit (bounce speed)
+                this.speed = -this.speed * 0.2;
+
                 this.spawnSparks = true;
 
                 // AI Wall Recovery trigger
                 if (this.isAI) {
                     this.recoveringFromWall = 30; // 0.5s of recovery steering
-                    this.recoveryNormalX = pushX;
-                    this.recoveryNormalY = pushY;
+                    const nix = len >= 0.01 ? -dy / len : 0;
+                    const niy = len >= 0.01 ? dx / len : 0;
+                    this.recoveryNormalX = isOuter ? nix : -nix;
+                    this.recoveryNormalY = isOuter ? niy : -niy;
                 }
             }
         }
