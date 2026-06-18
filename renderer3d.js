@@ -217,8 +217,8 @@ class Renderer3D {
         }
 
         // Apply rotation and body roll based on steerAngle
-        this.proceduralCar.rotation.y = steerAngle;
-        this.proceduralCar.rotation.z = -steerAngle * 0.2; // slight body roll
+        this.proceduralCar.rotation.y = -steerAngle;
+        this.proceduralCar.rotation.z = steerAngle * 0.2; // slight body roll
 
         this.lfaRenderer.render(this.lfaScene, this.lfaCamera);
     }
@@ -250,39 +250,46 @@ class Renderer3D {
                 const t = s / steps;
                 const oPt = {
                     x: o1.x + (o2.x - o1.x) * t,
-                    y: o1.y + (o2.y - o1.y) * t
+                    y: o1.y + (o2.y - o1.y) * t,
+                    z: (o1.z !== undefined && o2.z !== undefined) ? o1.z + (o2.z - o1.z) * t : 0
                 };
                 const iPt = {
                     x: i1.x + (i2.x - i1.x) * t,
-                    y: i1.y + (i2.y - i1.y) * t
+                    y: i1.y + (i2.y - i1.y) * t,
+                    z: (i1.z !== undefined && i2.z !== undefined) ? i1.z + (i2.z - i1.z) * t : 0
                 };
-                 const cPt = {
+                const cPt = {
                     x: (oPt.x + iPt.x) / 2,
-                    y: (oPt.y + iPt.y) / 2
+                    y: (oPt.y + iPt.y) / 2,
+                    z: (oPt.z + iPt.z) / 2
                 };
 
                 // Widen the road in 3D visualization for better visibility (1.35x width)
                 const roadWidenFactor = 1.35;
                 const oPtWide = {
                     x: cPt.x + (oPt.x - cPt.x) * roadWidenFactor,
-                    y: cPt.y + (oPt.y - cPt.y) * roadWidenFactor
+                    y: cPt.y + (oPt.y - cPt.y) * roadWidenFactor,
+                    z: oPt.z
                 };
                 const iPtWide = {
                     x: cPt.x + (iPt.x - cPt.x) * roadWidenFactor,
-                    y: cPt.y + (iPt.y - cPt.y) * roadWidenFactor
+                    y: cPt.y + (iPt.y - cPt.y) * roadWidenFactor,
+                    z: iPt.z
                 };
 
                 this.denseSegments.push({
                     outer: oPtWide,
                     inner: iPtWide,
-                    center: cPt
+                    center: cPt,
+                    z: cPt.z
                 });
             }
         }
 
         // Place roadside objects at regular intervals
+        const isGrand = track.type === 'grand';
         for (let j = 0; j < this.denseSegments.length; j++) {
-            if (j % 6 === 0) {
+            if (j % (isGrand ? 2 : 6) === 0) {
                 const seg = this.denseSegments[j];
                 // Vector pointing outward from center to outer wall
                 const dx = seg.outer.x - seg.center.x;
@@ -291,21 +298,61 @@ class Renderer3D {
                 const nx = dx / lenVec;
                 const ny = dy / lenVec;
 
-                // Place a light pole slightly outside the outer wall
-                this.roadsideObjects.push({
-                    x: seg.outer.x + nx * 25,
-                    y: seg.outer.y + ny * 25,
-                    type: (j % 12 === 0) ? 'pole' : 'pyramid',
-                    color: (j % 12 === 0) ? '#00f0ff' : '#ff007f'
-                });
+                if (isGrand) {
+                    // Place forest trees at different distances to make it feel dense and natural
+                    const leftDist = 30 + (j % 3) * 15;
+                    const rightDist = 30 + ((j + 1) % 3) * 15;
+                    
+                    // Left tree (outside outer wall)
+                    this.roadsideObjects.push({
+                        x: seg.outer.x + nx * leftDist,
+                        y: seg.outer.y + ny * leftDist,
+                        type: 'tree',
+                        color: '#1a5c2e', // Forest green
+                        variation: j % 3
+                    });
+
+                    // Right tree (inside inner wall)
+                    this.roadsideObjects.push({
+                        x: seg.inner.x - nx * rightDist,
+                        y: seg.inner.y - ny * rightDist,
+                        type: 'tree',
+                        color: '#124422', // Slightly darker forest green
+                        variation: (j + 1) % 3
+                    });
+                } else {
+                    // Place a light pole slightly outside the outer wall
+                    this.roadsideObjects.push({
+                        x: seg.outer.x + nx * 25,
+                        y: seg.outer.y + ny * 25,
+                        type: (j % 12 === 0) ? 'pole' : 'pyramid',
+                        color: (j % 12 === 0) ? '#00f0ff' : '#ff007f'
+                    });
+                }
             }
         }
 
         this.currentTrackType = track.constructor.name;
     }
 
+    getElevationAt(x, y) {
+        if (!this.denseSegments || this.denseSegments.length === 0) return 0;
+        let closestSeg = this.denseSegments[0];
+        let minDist = Infinity;
+        // Search for the closest dense track segment to retrieve its interpolated elevation
+        for (let i = 0; i < this.denseSegments.length; i++) {
+            const seg = this.denseSegments[i];
+            const dist = Math.hypot(seg.center.x - x, seg.center.y - y);
+            if (dist < minDist) {
+                minDist = dist;
+                closestSeg = seg;
+            }
+        }
+        return closestSeg.z || 0;
+    }
+
     // Project 2D world coordinates to 3D screen space relative to a camera
-    project(worldX, worldY, worldZ, camX, camY, camAngle, width, height, yOffset) {
+    project(worldX, worldY, worldZ, camX, camY, camAngle, width, height, yOffset, camZ = 0) {
         // Translate relative to camera
         const dx = worldX - camX;
         const dy = worldY - camY;
@@ -321,7 +368,7 @@ class Renderer3D {
         const projX = width / 2 + transX * scale;
         // Shift horizon Y up to 25% of viewport height
         const horizonY = height * 0.25;
-        const projY = horizonY + (this.camHeight - worldZ) * scale;
+        const projY = horizonY + (this.camHeight + camZ - worldZ) * scale;
 
         return {
             x: projX,
@@ -380,6 +427,7 @@ class Renderer3D {
         // Position camera behind focus car
         const camX = focusCar.x - Math.cos(camAngle) * this.camDistance;
         const camY = focusCar.y - Math.sin(camAngle) * this.camDistance;
+        const camZ = this.getElevationAt(focusCar.x, focusCar.y);
 
         // Draw Sky Background (Clean dark racing sky)
         ctx.fillStyle = "#080610";
@@ -407,10 +455,10 @@ class Renderer3D {
             const s1 = this.denseSegments[j];
             const s2 = this.denseSegments[(j + 1) % segCount];
 
-            const p1 = this.project(s1.outer.x, s1.outer.y, 0, camX, camY, camAngle, width, height, yOffset);
-            const p2 = this.project(s1.inner.x, s1.inner.y, 0, camX, camY, camAngle, width, height, yOffset);
-            const p3 = this.project(s2.inner.x, s2.inner.y, 0, camX, camY, camAngle, width, height, yOffset);
-            const p4 = this.project(s2.outer.x, s2.outer.y, 0, camX, camY, camAngle, width, height, yOffset);
+            const p1 = this.project(s1.outer.x, s1.outer.y, s1.outer.z || 0, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p2 = this.project(s1.inner.x, s1.inner.y, s1.inner.z || 0, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p3 = this.project(s2.inner.x, s2.inner.y, s2.inner.z || 0, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p4 = this.project(s2.outer.x, s2.outer.y, s2.outer.z || 0, camX, camY, camAngle, width, height, yOffset, camZ);
 
             // Skip the road segment only if all 4 vertices are completely behind the camera.
             // This prevents road disappearing or popping out under/around the car.
@@ -429,7 +477,8 @@ class Renderer3D {
 
         // 2. Add roadside objects to draw tasks (only if in front of camera)
         this.roadsideObjects.forEach(obj => {
-            const p = this.project(obj.x, obj.y, 0, camX, camY, camAngle, width, height, yOffset);
+            const objZ = this.getElevationAt(obj.x, obj.y);
+            const p = this.project(obj.x, obj.y, objZ, camX, camY, camAngle, width, height, yOffset, camZ);
             if (p && p.depth >= 0) {
                 drawTasks.push({
                     depth: p.depth,
@@ -443,7 +492,8 @@ class Renderer3D {
         // 3. Add other cars to draw tasks (only if in front of or slightly behind camera)
         cars.forEach(car => {
             // Project car's position
-            const p = this.project(car.x, car.y, 0, camX, camY, camAngle, width, height, yOffset);
+            const carZ = this.getElevationAt(car.x, car.y);
+            const p = this.project(car.x, car.y, carZ, camX, camY, camAngle, width, height, yOffset, camZ);
             if (p && p.depth >= -50) {
                 drawTasks.push({
                     depth: p.depth,
@@ -456,7 +506,8 @@ class Renderer3D {
 
         // 4. Add particles to draw tasks (only if in front of camera)
         particles.forEach(part => {
-            const p = this.project(part.x, part.y, 0, camX, camY, camAngle, width, height, yOffset);
+            const partZ = this.getElevationAt(part.x, part.y);
+            const p = this.project(part.x, part.y, partZ, camX, camY, camAngle, width, height, yOffset, camZ);
             if (p && p.depth >= 0) {
                 drawTasks.push({
                     depth: p.depth,
@@ -555,6 +606,39 @@ class Renderer3D {
                     ctx.beginPath();
                     ctx.moveTo(p.x - size * 0.4, p.y - size * 1.5);
                     ctx.lineTo(p.x + size * 0.4, p.y - size * 1.5);
+                    ctx.stroke();
+                } else if (obj.type === 'tree') {
+                    // Draw a beautiful pine/fir tree with a trunk and layered canopy
+                    const trunkW = size * 0.15;
+                    const trunkH = size * 0.4;
+                    
+                    // Trunk
+                    ctx.fillStyle = "#4a2f13"; // Wood brown
+                    ctx.fillRect(p.x - trunkW / 2, p.y - trunkH, trunkW, trunkH);
+                    
+                    // Canopy layers
+                    ctx.fillStyle = obj.color;
+                    ctx.beginPath();
+                    
+                    const layers = 3;
+                    const treeHeight = size * 1.4;
+                    const baseWidth = size * 0.85;
+                    
+                    for (let l = 0; l < layers; l++) {
+                        const layerBottom = p.y - trunkH - (l * size * 0.3);
+                        const layerTop = layerBottom - size * 0.5;
+                        const layerWidth = baseWidth * (1 - l * 0.28);
+                        
+                        ctx.moveTo(p.x, layerTop);
+                        ctx.lineTo(p.x - layerWidth / 2, layerBottom);
+                        ctx.lineTo(p.x + layerWidth / 2, layerBottom);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    
+                    // Highlights on tree
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+                    ctx.lineWidth = Math.max(0.5, 1.2 / p.depth);
                     ctx.stroke();
                 } else {
                     // Draw neon pyramid obstacle/prop

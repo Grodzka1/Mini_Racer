@@ -108,9 +108,14 @@ class Car {
         this.lastSafeY = y;
         this.prevX = x;
         this.prevY = y;
+        this.collisionCooldown = 0;
     }
 
     update(keys, track, playerCar = null) {
+        if (this.collisionCooldown > 0) {
+            this.collisionCooldown--;
+        }
+
         if (this.finished) {
             // Decelerate to stop if crossed the line
             this.speed -= this.friction * 2;
@@ -119,8 +124,12 @@ class Car {
             return;
         }
 
-        // Store lastSafeX and lastSafeY before applying new movement
-        if (!isNaN(this.x) && !isNaN(this.y) && isFinite(this.x) && isFinite(this.y)) {
+        // Store lastSafeX and lastSafeY before applying new movement, only if currently inside track
+        const insideOuterBefore = this.isPointInPolygon(this.x, this.y, track.outerWall);
+        const insideInnerBefore = this.isPointInPolygon(this.x, this.y, track.innerWall);
+        const isCurrentlySafe = insideOuterBefore !== insideInnerBefore;
+
+        if (isCurrentlySafe && !isNaN(this.x) && !isNaN(this.y) && isFinite(this.x) && isFinite(this.y)) {
             this.lastSafeX = this.x;
             this.lastSafeY = this.y;
         }
@@ -153,6 +162,17 @@ class Car {
         const totalCorrection = Math.hypot(this.x - this.lastSafeX, this.y - this.lastSafeY);
         if (totalCorrection > 60) {
             console.warn(`[Teleport Prevented] Jump of ${totalCorrection.toFixed(2)}px detected. Restoring to lastSafe (${this.lastSafeX}, ${this.lastSafeY})`);
+            this.x = this.lastSafeX;
+            this.y = this.lastSafeY;
+            this.speed = 0;
+        }
+
+        // Map boundary clamp and track safety check
+        const insideOuterAfter = this.isPointInPolygon(this.x, this.y, track.outerWall);
+        const insideInnerAfter = this.isPointInPolygon(this.x, this.y, track.innerWall);
+        const isInsideTrack = insideOuterAfter !== insideInnerAfter;
+
+        if (!isInsideTrack) {
             this.x = this.lastSafeX;
             this.y = this.lastSafeY;
             this.speed = 0;
@@ -388,6 +408,29 @@ class Car {
         return dist < r;
     }
 
+    lineSegmentsIntersect(p1, p2, p3, p4) {
+        const det = (p2.x - p1.x) * (p4.y - p3.y) - (p4.x - p3.x) * (p2.y - p1.y);
+        if (det === 0) return false;
+        
+        const lambda = ((p4.y - p3.y) * (p4.x - p1.x) + (p3.x - p4.x) * (p4.y - p1.y)) / det;
+        const gamma = ((p1.y - p2.y) * (p4.x - p1.x) + (p2.x - p1.x) * (p4.y - p1.y)) / det;
+        
+        return (0 <= lambda && lambda <= 1) && (0 <= gamma && gamma <= 1);
+    }
+
+    isPointInPolygon(x, y, polygon) {
+        let inside = false;
+        for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+            const xi = polygon[i].x, yi = polygon[i].y;
+            const xj = polygon[j].x, yj = polygon[j].y;
+            
+            const intersect = ((yi > y) !== (yj > y))
+                && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+            if (intersect) inside = !inside;
+        }
+        return inside;
+    }
+
     handleWallCollisions(track) {
         // Check collision against inner and outer walls
         this.checkWall(track.outerWall, true);
@@ -395,6 +438,27 @@ class Car {
     }
 
     checkWall(wall, isOuter) {
+        if (this.collisionCooldown > 0) return;
+
+        // 1. Check segment intersection (Continuous Collision Detection)
+        const carPathStart = { x: this.prevX, y: this.prevY };
+        const carPathEnd = { x: this.x, y: this.y };
+
+        for (let i = 0; i < wall.length; i++) {
+            const p1 = wall[i];
+            const p2 = wall[(i + 1) % wall.length];
+
+            if (this.lineSegmentsIntersect(carPathStart, carPathEnd, p1, p2)) {
+                this.x = this.prevX;
+                this.y = this.prevY;
+                this.speed *= -0.15;
+                this.collisionCooldown = 8;
+                this.spawnSparks = true;
+                return; // Reverted to prev position, stop checking
+            }
+        }
+
+        // 2. Regular proximity collision check against segments
         for (let i = 0; i < wall.length; i++) {
             const p1 = wall[i];
             const p2 = wall[(i + 1) % wall.length];
@@ -426,14 +490,13 @@ class Car {
                     const pushX = isOuter ? nix : -nix;
                     const pushY = isOuter ? niy : -niy;
 
-                    // Add small bounce-back only (maximum 3 pixels) away from the wall
-                    this.x += pushX * 3;
-                    this.y += pushY * 3;
+                    // Add small bounce-back only (maximum 2 pixels) away from the wall
+                    this.x += pushX * 2;
+                    this.y += pushY * 2;
                 }
 
-                // Reduce speed strongly after wall hit (bounce speed)
-                this.speed = -this.speed * 0.2;
-
+                this.speed *= -0.15;
+                this.collisionCooldown = 8;
                 this.spawnSparks = true;
 
                 // AI Wall Recovery trigger
@@ -444,6 +507,27 @@ class Car {
                     this.recoveryNormalX = isOuter ? nix : -nix;
                     this.recoveryNormalY = isOuter ? niy : -niy;
                 }
+            }
+        }
+
+        // 3. Extra corner collision checks against vertices
+        for (let i = 0; i < wall.length; i++) {
+            const pt = wall[i];
+            const dist = Math.hypot(this.x - pt.x, this.y - pt.y);
+            if (dist < this.radius) {
+                this.x = this.prevX;
+                this.y = this.prevY;
+
+                const dx = this.x - pt.x;
+                const dy = this.y - pt.y;
+                const len = Math.hypot(dx, dy);
+                if (len > 0.01) {
+                    this.x += (dx / len) * 2;
+                    this.y += (dy / len) * 2;
+                }
+                this.speed *= -0.15;
+                this.collisionCooldown = 8;
+                this.spawnSparks = true;
             }
         }
     }
