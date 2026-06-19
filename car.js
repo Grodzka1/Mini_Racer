@@ -6,7 +6,7 @@ const CAR_TYPES = {
         name: "Fast Car",
         maxSpeed: 5.8,
         acceleration: 0.09,
-        steerAngle: 0.024,
+        steerAngle: 0.020, // Slightly reduced from 0.024 to make steering smoother and less twitchy
         weight: 0.8,
         color: "#00f0ff"
     },
@@ -20,7 +20,7 @@ const CAR_TYPES = {
     },
     balanced: {
         name: "Balanced Car",
-        maxSpeed: 4.6,
+        maxSpeed: 4.2, // Slightly reduced from 4.6 for better control
         acceleration: 0.12,
         steerAngle: 0.032,
         weight: 1.0,
@@ -57,6 +57,7 @@ class Car {
         this.x = x;
         this.y = y;
         this.angle = angle; // in radians
+        this.moveAngle = angle; // actual movement direction, used for drift/slip physics
         this.color = color;
         this.controls = controls; // e.g., { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' }
         this.isAI = isAI;
@@ -82,8 +83,14 @@ class Car {
         this.steerAngle = stats.steerAngle;
         this.weight = stats.weight;
         
-        // Drifting parameters
-        this.driftThreshold = 3.5; // speed above which drifting can happen
+        // Drifting parameters (scaled differently by class to keep Heavy stable, Balanced easy, and Fast manageable)
+        if (type === 'heavy') {
+            this.driftThreshold = 3.5 * this.weight; // Remains 5.6 (never drifts under normal 3.8 speed)
+        } else if (type === 'balanced') {
+            this.driftThreshold = 4.0; // Higher threshold (slides less)
+        } else {
+            this.driftThreshold = 4.8; // High threshold (only slides at very high speeds)
+        }
         this.isDrifting = false;
         
         // For line intersection / collision (reduced from 15 for a tighter, more precise hitbox)
@@ -219,9 +226,9 @@ class Car {
                     this.y = targetY;
                 }
 
-                // Penalize speed only if moving forward
+                // Penalize speed only if moving forward (reduced penalty/stronger resistance for heavier cars)
                 if (this.speed > 0) {
-                    this.speed = -this.speed * 0.3;
+                    this.speed = -this.speed * (0.4 - this.weight * 0.1);
                 }
                 this.spawnSparks = true;
             }
@@ -342,8 +349,23 @@ class Car {
     }
 
     move() {
-        this.x += Math.cos(this.angle) * this.speed;
-        this.y += Math.sin(this.angle) * this.speed;
+        // If drifting/sliding, the actual direction of motion lags/slides behind the car's heading (understeer/oversteer)
+        if (this.isDrifting) {
+            let driftResponse = 0.05 * this.weight; // Heavy Car defaults to 0.08
+            if (this.type === 'balanced') {
+                driftResponse = 0.16; // Snaps back very quickly, almost zero slide
+            } else if (this.type === 'fast') {
+                driftResponse = 0.09; // Realignment is faster, sliding is controlled
+            }
+            let diff = this.angle - this.moveAngle;
+            diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+            this.moveAngle += diff * driftResponse;
+        } else {
+            this.moveAngle = this.angle;
+        }
+
+        this.x += Math.cos(this.moveAngle) * this.speed;
+        this.y += Math.sin(this.moveAngle) * this.speed;
     }
 
     handleDrifting() {
@@ -451,7 +473,8 @@ class Car {
             if (this.lineSegmentsIntersect(carPathStart, carPathEnd, p1, p2)) {
                 this.x = this.prevX;
                 this.y = this.prevY;
-                this.speed *= -0.15;
+                // Wall contact resistance (heavier cars retain more speed / bounce back less)
+                this.speed *= -(0.25 - this.weight * 0.1);
                 this.collisionCooldown = 8;
                 this.spawnSparks = true;
                 return; // Reverted to prev position, stop checking
@@ -495,7 +518,8 @@ class Car {
                     this.y += pushY * 2;
                 }
 
-                this.speed *= -0.15;
+                // Wall contact resistance (heavier cars retain more speed / bounce back less)
+                this.speed *= -(0.25 - this.weight * 0.1);
                 this.collisionCooldown = 8;
                 this.spawnSparks = true;
 
@@ -525,7 +549,8 @@ class Car {
                     this.x += (dx / len) * 2;
                     this.y += (dy / len) * 2;
                 }
-                this.speed *= -0.15;
+                // Wall contact resistance (heavier cars retain more speed / bounce back less)
+                this.speed *= -(0.25 - this.weight * 0.1);
                 this.collisionCooldown = 8;
                 this.spawnSparks = true;
             }

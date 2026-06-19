@@ -157,11 +157,11 @@ const nurburgringControlPoints = [
     { x: 820, y: 330, z: -5 },   // Adenauer Forst
     { x: 660, y: 340, z: -15 },  // Kallenhard
     { x: 530, y: 370, z: -20 },  // Wehrseifen entry
-    { x: 420, y: 410, z: -18 },  // Wehrseifen hairpin entry
-    { x: 350, y: 470, z: -14 },  // Wehrseifen hairpin apex 1
-    { x: 340, y: 530, z: -10 },  // Wehrseifen hairpin apex 2
-    { x: 380, y: 580, z: 0 },    // Wehrseifen exit curve
-    { x: 450, y: 590, z: 10 },   // Wehrseifen exit
+    { x: 450, y: 410, z: -18 },  // Wehrseifen hairpin entry (shifted right)
+    { x: 400, y: 470, z: -14 },  // Wehrseifen hairpin apex 1 (shifted right)
+    { x: 390, y: 530, z: -10 },  // Wehrseifen hairpin apex 2 (shifted right)
+    { x: 430, y: 580, z: 0 },    // Wehrseifen exit curve (shifted right)
+    { x: 490, y: 590, z: 10 },   // Wehrseifen exit (shifted right)
     { x: 580, y: 550, z: 15 },   // Breidscheid
     { x: 740, y: 520, z: 25 },   // Bergwerk
     { x: 880, y: 510, z: 35 },   // Kesselchen
