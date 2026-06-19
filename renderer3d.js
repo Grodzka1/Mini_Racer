@@ -207,7 +207,7 @@ class Renderer3D {
         this.threeInitialized = true;
     }
 
-    renderLFA(steerAngle, colorHex) {
+    renderLFA(steerAngle, colorHex, yawAngle = 0) {
         if (!this.proceduralCar) return;
 
         // Dynamic color update for procedural model
@@ -219,8 +219,8 @@ class Renderer3D {
             });
         }
 
-        // Apply rotation and body roll based on steerAngle
-        this.proceduralCar.rotation.y = -steerAngle;
+        // Apply rotation, relative heading (yawAngle), and body roll based on steerAngle
+        this.proceduralCar.rotation.y = -steerAngle - yawAngle;
         this.proceduralCar.rotation.z = steerAngle * 0.2; // slight body roll
 
         this.lfaRenderer.render(this.lfaScene, this.lfaCamera);
@@ -729,9 +729,36 @@ class Renderer3D {
                     }
                 }
 
+                // Calculate relative yaw angle for 3D orientation rendering
+                let visualAngle = car.angle;
+                if (car.isAI) {
+                    const dx = car.x - car.prevX;
+                    const dy = car.y - car.prevY;
+                    const distMoved = Math.hypot(dx, dy);
+                    
+                    if (distMoved > 0.05) {
+                        const moveDirAngle = Math.atan2(dy, dx);
+                        if (car.visualAngle === undefined) {
+                            car.visualAngle = moveDirAngle;
+                        } else {
+                            // Smooth visual rotation changes to prevent instant snapping/jitter
+                            let angleDiff = moveDirAngle - car.visualAngle;
+                            angleDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff));
+                            car.visualAngle += angleDiff * 0.15;
+                        }
+                    }
+                    if (car.visualAngle !== undefined) {
+                        visualAngle = car.visualAngle;
+                    }
+                }
+
+                // Compute relative heading to camera
+                let yawAngle = visualAngle - camAngle;
+                yawAngle = Math.atan2(Math.sin(yawAngle), Math.cos(yawAngle));
+
                 if (this.lfaLoaded) {
-                    // Render the procedural sports car model to lfaCanvas
-                    this.renderLFA(steerAngle, car.color);
+                    // Render the procedural sports car model to lfaCanvas with relative yaw
+                    this.renderLFA(steerAngle, car.color, yawAngle);
 
                     ctx.save();
                     const carScale = 0.7; // Smaller scale so it fits the track perfectly
@@ -882,7 +909,12 @@ class Renderer3D {
                 const cx = (p1Top.x + p2Top.x + p2TrussBot.x + p1TrussBot.x) / 4;
                 const cy = (p1Top.y + p2Top.y + p2TrussBot.y + p1TrussBot.y) / 4;
                 const bh = Math.hypot(p1Top.x - p1TrussBot.x, p1Top.y - p1TrussBot.y);
-                const angle = Math.atan2(p2Top.y - p1Top.y, p2Top.x - p1Top.x);
+                let angle = Math.atan2(p2Top.y - p1Top.y, p2Top.x - p1Top.x);
+                // For spline-generated tracks (sharp and grand), the outer/inner walls are opposite
+                // compared to the manual oval track, causing the text to draw upside down. Rotate by 180 deg to fix.
+                if (track.type === 'sharp' || track.type === 'grand') {
+                    angle += Math.PI;
+                }
 
                 ctx.translate(cx, cy);
                 ctx.rotate(angle);
@@ -899,6 +931,81 @@ class Renderer3D {
                 ctx.restore();
             }
         });
+
+        // 6. Draw Minimap (Top Right of current viewport)
+        const mapW = 140;
+        const mapH = 140;
+        const mapX = width - mapW - 20;
+        const mapY = yOffset + 20;
+
+        // Calculate bounding box of the track
+        let minX = Infinity, maxX = -Infinity;
+        let minY = Infinity, maxY = -Infinity;
+        track.outerWall.forEach(pt => {
+            if (pt.x < minX) minX = pt.x;
+            if (pt.x > maxX) maxX = pt.x;
+            if (pt.y < minY) minY = pt.y;
+            if (pt.y > maxY) maxY = pt.y;
+        });
+
+        const padding = 10;
+        const innerW = mapW - padding * 2;
+        const innerH = mapH - padding * 2;
+        const trackW = maxX - minX;
+        const trackH = maxY - minY;
+
+        // Aspect ratio scaling
+        const mapScale = Math.min(innerW / trackW, innerH / trackH);
+
+        // Centering offsets
+        const offsetX = mapX + padding + (innerW - trackW * mapScale) / 2;
+        const offsetY = mapY + padding + (innerH - trackH * mapScale) / 2;
+
+        ctx.save();
+        
+        // Draw minimap container (semi-transparent dark background, thin cyan/blue border)
+        ctx.fillStyle = "rgba(10, 5, 25, 0.75)";
+        ctx.strokeStyle = "#3498db";
+        ctx.lineWidth = 1.5;
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.rect(mapX, mapY, mapW, mapH);
+        ctx.fill();
+        ctx.stroke();
+
+        // Draw track outline (road center line representation)
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let i = 0; i < track.outerWall.length; i++) {
+            const o = track.outerWall[i];
+            const inPt = track.innerWall[i];
+            const cx = (o.x + inPt.x) / 2;
+            const cy = (o.y + inPt.y) / 2;
+            const tx = offsetX + (cx - minX) * mapScale;
+            const ty = offsetY + (cy - minY) * mapScale;
+            if (i === 0) ctx.moveTo(tx, ty);
+            else ctx.lineTo(tx, ty);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Draw player and opponent/AI cars as color-coded dots
+        cars.forEach(car => {
+            const tx = offsetX + (car.x - minX) * mapScale;
+            const ty = offsetY + (car.y - minY) * mapScale;
+
+            ctx.save();
+            ctx.fillStyle = car.color || "#ffffff";
+            ctx.shadowColor = car.color || "#ffffff";
+            ctx.shadowBlur = 4;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        });
+
+        ctx.restore();
     }
 }
 

@@ -28,6 +28,45 @@ const CAR_TYPES = {
     }
 };
 
+const DRIFT_CAR_TYPES = {
+    beginner: {
+        name: "Beginner Drift Car",
+        maxSpeed: 4.2,
+        acceleration: 0.13,
+        steerAngle: 0.040,
+        weight: 1.1,
+        color: "#ffcc00",
+        driftGrip: 0.80,
+        driftAngle: 0.18, // increased from 0.08
+        driftScoreMultiplier: 1.5, // increased from 1.0
+        driftRecovery: 0.14 // lower recovery for longer slides
+    },
+    street: {
+        name: "Street Drift Car",
+        maxSpeed: 5.0,
+        acceleration: 0.11,
+        steerAngle: 0.038,
+        weight: 1.0,
+        color: "#00ff66",
+        driftGrip: 0.60,
+        driftAngle: 0.28, // increased from 0.16
+        driftScoreMultiplier: 2.5, // increased from 1.8
+        driftRecovery: 0.09 // lower recovery
+    },
+    pro: {
+        name: "Pro Drift Car",
+        maxSpeed: 5.6,
+        acceleration: 0.10,
+        steerAngle: 0.035,
+        weight: 0.9,
+        color: "#00f0ff",
+        driftGrip: 0.40,
+        driftAngle: 0.38, // increased from 0.26
+        driftScoreMultiplier: 4.2, // increased from 2.8
+        driftRecovery: 0.05 // low recovery (slides sideways the most)
+    }
+};
+
 const AI_DIFFICULTIES = {
     easy: {
         maxSpeedMult: 0.8,
@@ -63,9 +102,11 @@ class Car {
         this.isAI = isAI;
         this.type = type;
         this.difficulty = difficulty;
+        this.driftScore = 0; // Initialize drift score
 
         // Stats from car type
-        const stats = CAR_TYPES[type];
+        const isDriftCar = (type === 'beginner' || type === 'street' || type === 'pro');
+        const stats = isDriftCar ? DRIFT_CAR_TYPES[type] : CAR_TYPES[type];
         const aiStats = AI_DIFFICULTIES[difficulty];
 
         // Physics properties
@@ -84,12 +125,27 @@ class Car {
         this.weight = stats.weight;
         
         // Drifting parameters (scaled differently by class to keep Heavy stable, Balanced easy, and Fast manageable)
-        if (type === 'heavy') {
-            this.driftThreshold = 3.5 * this.weight; // Remains 5.6 (never drifts under normal 3.8 speed)
-        } else if (type === 'balanced') {
-            this.driftThreshold = 4.0; // Higher threshold (slides less)
+        if (isDriftCar) {
+            this.driftGrip = stats.driftGrip;
+            this.driftAngle = stats.driftAngle;
+            this.driftScoreMultiplier = stats.driftScoreMultiplier;
+            this.driftRecovery = stats.driftRecovery;
+            
+            // Drift cars slip much easier
+            this.driftThreshold = 2.5;
         } else {
-            this.driftThreshold = 4.8; // High threshold (only slides at very high speeds)
+            this.driftGrip = 1.0;
+            this.driftAngle = 0.0;
+            this.driftScoreMultiplier = 1.0;
+            this.driftRecovery = 1.0;
+
+            if (type === 'heavy') {
+                this.driftThreshold = 3.5 * this.weight; // Remains 5.6 (never drifts under normal 3.8 speed)
+            } else if (type === 'balanced') {
+                this.driftThreshold = 4.0; // Higher threshold (slides less)
+            } else {
+                this.driftThreshold = 4.8; // High threshold (only slides at very high speeds)
+            }
         }
         this.isDrifting = false;
         
@@ -153,6 +209,13 @@ class Car {
 
         this.move();
         this.handleDrifting();
+        
+        // Increment drift score when drifting
+        if (this.isDrifting && !this.finished) {
+            const multiplier = this.driftScoreMultiplier || 1.0;
+            this.driftScore += Math.floor(Math.abs(this.speed) * multiplier);
+        }
+        
         this.checkCheckpoints(track);
         this.handleWallCollisions(track);
         this.handleObstacleCollisions(track);
@@ -313,9 +376,10 @@ class Car {
         let angleDiff = targetAngle - this.angle;
         angleDiff = Math.atan2(Math.sin(angleDiff), Math.cos(angleDiff));
 
-        // AI Steering
+        // AI Steering - Smooth proportional steering to eliminate twitching and ensure smooth line tracking
         if (Math.abs(angleDiff) > aiStats.steerPrecision) {
-            this.angle += Math.sign(angleDiff) * this.steerAngle * 1.1;
+            const steerStrength = Math.min(1.0, Math.abs(angleDiff) / 0.25);
+            this.angle += Math.sign(angleDiff) * this.steerAngle * steerStrength;
         }
 
         // AI Acceleration / Braking
@@ -350,15 +414,29 @@ class Car {
 
     move() {
         // If drifting/sliding, the actual direction of motion lags/slides behind the car's heading (understeer/oversteer)
-        if (this.isDrifting) {
+        if (this.isDrifting && !this.isAI) { // Only human players experience drift slip; AI moves exactly where it points
             let driftResponse = 0.05 * this.weight; // Heavy Car defaults to 0.08
             if (this.type === 'balanced') {
                 driftResponse = 0.16; // Snaps back very quickly, almost zero slide
             } else if (this.type === 'fast') {
                 driftResponse = 0.09; // Realignment is faster, sliding is controlled
             }
+            // Drift cars specific physics
+            if (this.type === 'beginner' || this.type === 'street' || this.type === 'pro') {
+                driftResponse = this.driftRecovery;
+            }
             let diff = this.angle - this.moveAngle;
             diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+            
+            // Limit maximum slip angle to driftAngle for drift cars to prevent spin-outs and keep visual sliding
+            if (this.type === 'beginner' || this.type === 'street' || this.type === 'pro') {
+                const maxSlip = this.driftAngle;
+                if (Math.abs(diff) > maxSlip) {
+                    diff = Math.sign(diff) * maxSlip;
+                    this.angle = this.moveAngle + diff; // clamp car visual heading within safe drift slip limit
+                }
+            }
+
             this.moveAngle += diff * driftResponse;
         } else {
             this.moveAngle = this.angle;
@@ -462,7 +540,7 @@ class Car {
     checkWall(wall, isOuter) {
         if (this.collisionCooldown > 0) return;
 
-        // 1. Check segment intersection (Continuous Collision Detection)
+        // 1. Continuous Collision Detection (CCD)
         const carPathStart = { x: this.prevX, y: this.prevY };
         const carPathEnd = { x: this.x, y: this.y };
 
@@ -473,11 +551,10 @@ class Car {
             if (this.lineSegmentsIntersect(carPathStart, carPathEnd, p1, p2)) {
                 this.x = this.prevX;
                 this.y = this.prevY;
-                // Wall contact resistance (heavier cars retain more speed / bounce back less)
-                this.speed *= -(0.25 - this.weight * 0.1);
-                this.collisionCooldown = 8;
+                this.speed *= 0.75;
+                this.collisionCooldown = 5;
                 this.spawnSparks = true;
-                return; // Reverted to prev position, stop checking
+                return;
             }
         }
 
@@ -499,60 +576,36 @@ class Car {
             const dist = Math.hypot(this.x - closestX, this.y - closestY);
             
             if (dist < this.radius) {
-                // Restore previous safe position before moving
                 this.x = this.prevX;
                 this.y = this.prevY;
-
-                // Prevent division by zero or NaN in normal calculation
-                const len = Math.sqrt(lenSq);
-                if (len >= 0.01) {
-                    const nix = -dy / len;
-                    const niy = dx / len;
-
-                    // Corrective vector: always push towards the "safe" side
-                    const pushX = isOuter ? nix : -nix;
-                    const pushY = isOuter ? niy : -niy;
-
-                    // Add small bounce-back only (maximum 2 pixels) away from the wall
-                    this.x += pushX * 2;
-                    this.y += pushY * 2;
-                }
-
-                // Wall contact resistance (heavier cars retain more speed / bounce back less)
-                this.speed *= -(0.25 - this.weight * 0.1);
-                this.collisionCooldown = 8;
+                this.speed *= 0.75;
+                this.collisionCooldown = 5;
                 this.spawnSparks = true;
 
                 // AI Wall Recovery trigger
                 if (this.isAI) {
-                    this.recoveringFromWall = 30; // 0.5s of recovery steering
+                    this.recoveringFromWall = 25;
+                    const len = Math.sqrt(lenSq);
                     const nix = len >= 0.01 ? -dy / len : 0;
                     const niy = len >= 0.01 ? dx / len : 0;
                     this.recoveryNormalX = isOuter ? nix : -nix;
                     this.recoveryNormalY = isOuter ? niy : -niy;
                 }
+                return;
             }
         }
 
-        // 3. Extra corner collision checks against vertices
+        // 3. Extra corner checks against vertices
         for (let i = 0; i < wall.length; i++) {
             const pt = wall[i];
             const dist = Math.hypot(this.x - pt.x, this.y - pt.y);
             if (dist < this.radius) {
                 this.x = this.prevX;
                 this.y = this.prevY;
-
-                const dx = this.x - pt.x;
-                const dy = this.y - pt.y;
-                const len = Math.hypot(dx, dy);
-                if (len > 0.01) {
-                    this.x += (dx / len) * 2;
-                    this.y += (dy / len) * 2;
-                }
-                // Wall contact resistance (heavier cars retain more speed / bounce back less)
-                this.speed *= -(0.25 - this.weight * 0.1);
-                this.collisionCooldown = 8;
+                this.speed *= 0.75;
+                this.collisionCooldown = 5;
                 this.spawnSparks = true;
+                return;
             }
         }
     }
