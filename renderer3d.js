@@ -532,17 +532,31 @@ class Renderer3D {
             const Y2 = sStart.inner.y;
             const Z2 = sStart.inner.z || 0;
 
-            // Tall enough for cars to pass under (gantry height is 35, sign board is from 27 to 35)
-            const gantryHeight = 35;
-            const trussHeight = 27;
+            // Calculate directional normal vector to place pillars outside the track
+            const dx = X1 - sStart.center.x;
+            const dy = Y1 - sStart.center.y;
+            const lenVec = Math.hypot(dx, dy);
+            const nx = dx / lenVec;
+            const ny = dy / lenVec;
 
-            const p1Base = this.project(X1, Y1, Z1, camX, camY, camAngle, width, height, yOffset, camZ);
-            const p1Top = this.project(X1, Y1, Z1 + gantryHeight, camX, camY, camAngle, width, height, yOffset, camZ);
-            const p1TrussBot = this.project(X1, Y1, Z1 + trussHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+            // Offset the pillars outward from the road edges to make the gantry wider
+            const pillarOffset = 22;
+            const X1_pillar = X1 + nx * pillarOffset;
+            const Y1_pillar = Y1 + ny * pillarOffset;
+            const X2_pillar = X2 - nx * pillarOffset;
+            const Y2_pillar = Y2 - ny * pillarOffset;
 
-            const p2Base = this.project(X2, Y2, Z2, camX, camY, camAngle, width, height, yOffset, camZ);
-            const p2Top = this.project(X2, Y2, Z2 + gantryHeight, camX, camY, camAngle, width, height, yOffset, camZ);
-            const p2TrussBot = this.project(X2, Y2, Z2 + trussHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+            // Make the gantry much taller (was 35/27, now 58/50)
+            const gantryHeight = 58;
+            const trussHeight = 50;
+
+            const p1Base = this.project(X1_pillar, Y1_pillar, Z1, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p1Top = this.project(X1_pillar, Y1_pillar, Z1 + gantryHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p1TrussBot = this.project(X1_pillar, Y1_pillar, Z1 + trussHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+
+            const p2Base = this.project(X2_pillar, Y2_pillar, Z2, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p2Top = this.project(X2_pillar, Y2_pillar, Z2 + gantryHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p2TrussBot = this.project(X2_pillar, Y2_pillar, Z2 + trussHeight, camX, camY, camAngle, width, height, yOffset, camZ);
 
             const depth = (p1Base.depth + p2Base.depth) / 2;
 
@@ -767,10 +781,10 @@ class Renderer3D {
 
                 ctx.save();
 
-                // 1. Draw Outer Pillar (Left Side relative to clockwise flow)
-                ctx.fillStyle = "#151221";
-                ctx.strokeStyle = "#00f0ff";
-                ctx.lineWidth = Math.max(1, 2.5 / p1Base.depth);
+                // 1. Draw Outer Pillar (Left Side relative to clockwise flow) - Clean metallic steel gray
+                ctx.fillStyle = "#2c2c2e";
+                ctx.strokeStyle = "#8e8e93";
+                ctx.lineWidth = Math.max(1.5, 3 / p1Base.depth);
                 ctx.beginPath();
                 ctx.moveTo(p1Base.x - w1 / 2, p1Base.y);
                 ctx.lineTo(p1Top.x - w1 / 2, p1Top.y);
@@ -780,19 +794,34 @@ class Renderer3D {
                 ctx.fill();
                 ctx.stroke();
 
-                // Diagonal bracing details on Pillar 1
-                ctx.strokeStyle = "rgba(0, 240, 255, 0.4)";
+                // Realistic truss style cross-bracing details on Pillar 1
+                ctx.strokeStyle = "#8e8e93";
+                ctx.lineWidth = Math.max(1, 1.5 / p1Base.depth);
                 ctx.beginPath();
-                ctx.moveTo(p1Base.x - w1 / 2, p1Base.y);
-                ctx.lineTo(p1Top.x + w1 / 2, p1Top.y);
-                ctx.moveTo(p1Base.x + w1 / 2, p1Base.y);
-                ctx.lineTo(p1Top.x - w1 / 2, p1Top.y);
+                const steps = 4;
+                for (let s = 0; s < steps; s++) {
+                    const t1 = s / steps;
+                    const t2 = (s + 1) / steps;
+                    const y1 = p1Base.y + (p1Top.y - p1Base.y) * t1;
+                    const y2 = p1Base.y + (p1Top.y - p1Base.y) * t2;
+                    const x1_l = p1Base.x + (p1Top.x - p1Base.x) * t1 - w1 / 2;
+                    const x1_r = p1Base.x + (p1Top.x - p1Base.x) * t1 + w1 / 2;
+                    const x2_l = p1Base.x + (p1Top.x - p1Base.x) * t2 - w1 / 2;
+                    const x2_r = p1Base.x + (p1Top.x - p1Base.x) * t2 + w1 / 2;
+
+                    ctx.moveTo(x1_l, y1);
+                    ctx.lineTo(x2_r, y2);
+                    ctx.moveTo(x1_r, y1);
+                    ctx.lineTo(x2_l, y2);
+                    ctx.moveTo(x1_l, y1);
+                    ctx.lineTo(x1_r, y1);
+                }
                 ctx.stroke();
 
-                // 2. Draw Inner Pillar (Right Side relative to clockwise flow)
-                ctx.fillStyle = "#151221";
-                ctx.strokeStyle = "#ff007f";
-                ctx.lineWidth = Math.max(1, 2.5 / p2Base.depth);
+                // 2. Draw Inner Pillar (Right Side relative to clockwise flow) - Clean metallic steel gray
+                ctx.fillStyle = "#2c2c2e";
+                ctx.strokeStyle = "#8e8e93";
+                ctx.lineWidth = Math.max(1.5, 3 / p2Base.depth);
                 ctx.beginPath();
                 ctx.moveTo(p2Base.x - w2 / 2, p2Base.y);
                 ctx.lineTo(p2Top.x - w2 / 2, p2Top.y);
@@ -802,21 +831,31 @@ class Renderer3D {
                 ctx.fill();
                 ctx.stroke();
 
-                // Diagonal bracing details on Pillar 2
-                ctx.strokeStyle = "rgba(255, 0, 127, 0.4)";
+                // Realistic truss style cross-bracing details on Pillar 2
                 ctx.beginPath();
-                ctx.moveTo(p2Base.x - w2 / 2, p2Base.y);
-                ctx.lineTo(p2Top.x + w2 / 2, p2Top.y);
-                ctx.moveTo(p2Base.x + w2 / 2, p2Base.y);
-                ctx.lineTo(p2Top.x - w2 / 2, p2Top.y);
+                for (let s = 0; s < steps; s++) {
+                    const t1 = s / steps;
+                    const t2 = (s + 1) / steps;
+                    const y1 = p2Base.y + (p2Top.y - p2Base.y) * t1;
+                    const y2 = p2Base.y + (p2Top.y - p2Base.y) * t2;
+                    const x1_l = p2Base.x + (p2Top.x - p2Base.x) * t1 - w2 / 2;
+                    const x1_r = p2Base.x + (p2Top.x - p2Base.x) * t1 + w2 / 2;
+                    const x2_l = p2Base.x + (p2Top.x - p2Base.x) * t2 - w2 / 2;
+                    const x2_r = p2Base.x + (p2Top.x - p2Base.x) * t2 + w2 / 2;
+
+                    ctx.moveTo(x1_l, y1);
+                    ctx.lineTo(x2_r, y2);
+                    ctx.moveTo(x1_r, y1);
+                    ctx.lineTo(x2_l, y2);
+                    ctx.moveTo(x1_l, y1);
+                    ctx.lineTo(x1_r, y1);
+                }
                 ctx.stroke();
 
-                // 3. Draw Gantry Crossbar Signboard
-                ctx.fillStyle = "#0c0a12";
-                ctx.shadowColor = "#00f0ff";
-                ctx.shadowBlur = Math.min(15, 120 / task.depth);
-                ctx.strokeStyle = "#00f0ff";
-                ctx.lineWidth = Math.max(2, 4 / task.depth);
+                // 3. Draw Gantry Crossbar Signboard (Sleek professional carbon/black finish)
+                ctx.fillStyle = "#1e1e24";
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = Math.max(1.5, 3 / task.depth);
 
                 ctx.beginPath();
                 ctx.moveTo(p1Top.x, p1Top.y);
@@ -827,10 +866,19 @@ class Renderer3D {
                 ctx.fill();
                 ctx.stroke();
 
-                // Reset shadow blur before writing text
-                ctx.shadowBlur = 0;
+                // Professional red racing accent stripe at the bottom edge of the banner
+                ctx.strokeStyle = "#e00000";
+                ctx.lineWidth = Math.max(1, 2 / task.depth);
+                ctx.beginPath();
+                ctx.moveTo(p1TrussBot.x, p1TrussBot.y);
+                ctx.lineTo(p2TrussBot.x, p2TrussBot.y);
+                ctx.stroke();
 
-                // 4. Draw customizable text at the center of the gantry signboard
+                // Reset shadow blur before writing text (No ugly neon glow)
+                ctx.shadowBlur = 0;
+                ctx.shadowColor = "transparent";
+
+                // 4. Draw readable text at the center of the gantry signboard
                 const cx = (p1Top.x + p2Top.x + p2TrussBot.x + p1TrussBot.x) / 4;
                 const cy = (p1Top.y + p2Top.y + p2TrussBot.y + p1TrussBot.y) / 4;
                 const bh = Math.hypot(p1Top.x - p1TrussBot.x, p1Top.y - p1TrussBot.y);
@@ -844,9 +892,7 @@ class Renderer3D {
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
 
-                // Text neon glow shadow
-                ctx.shadowColor = "#ff007f";
-                ctx.shadowBlur = Math.min(10, 80 / task.depth);
+                // Crisp readable white text
                 ctx.fillStyle = "#ffffff";
                 ctx.fillText(this.gantryText || "START / FINISH", 0, 0);
 
