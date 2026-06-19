@@ -98,14 +98,16 @@ const btnTwodBack = document.getElementById("btn-twod-back");
 
 btnGraphics2d.addEventListener("click", () => {
     graphicsMode = "2d";
+    document.querySelector("#twod-select h1.game-title").innerText = "2D MODE";
     showScreen(twodSelectScreen);
     currentState = STATE.TWOD_SELECT;
 });
 
 btnGraphics3d.addEventListener("click", () => {
     graphicsMode = "3d";
-    showScreen(menuScreen);
-    currentState = STATE.MENU;
+    document.querySelector("#twod-select h1.game-title").innerText = "3D MODE";
+    showScreen(twodSelectScreen);
+    currentState = STATE.TWOD_SELECT;
 });
 
 btnTwodRace.addEventListener("click", () => {
@@ -116,8 +118,16 @@ btnTwodRace.addEventListener("click", () => {
 
 btnTwodDrift.addEventListener("click", () => {
     twoDMode = "drift";
-    showScreen(menuScreen);
-    currentState = STATE.MENU;
+    gameMode = 'single'; // Solo drift practice
+    updateCarSelectUI();
+    showScreen(carSelectScreen);
+    currentState = STATE.CAR_SELECT;
+    selectionPhase = 1;
+    document.getElementById("car-select-title").innerText = "SELECT YOUR CAR";
+    startBtn.innerText = "CONTINUE TO TRACK SELECT";
+    carCards.forEach(c => c.classList.remove("selected"));
+    document.querySelector('.car-card[data-type="balanced"]').classList.add("selected");
+    p1CarType = 'balanced';
 });
 
 btnTwodBack.addEventListener("click", () => {
@@ -162,8 +172,21 @@ splitModeBtn.addEventListener("click", () => {
 
 nextBtn.addEventListener("click", () => {
     if (gameMode === 'single') {
-        showScreen(aiSelectScreen);
-        currentState = STATE.AI_SELECT;
+        const isDrift = (twoDMode === 'drift');
+        if (isDrift) {
+            updateCarSelectUI();
+            showScreen(carSelectScreen);
+            currentState = STATE.CAR_SELECT;
+            selectionPhase = 1;
+            document.getElementById("car-select-title").innerText = "SELECT YOUR CAR";
+            startBtn.innerText = "CONTINUE TO TRACK SELECT";
+            carCards.forEach(c => c.classList.remove("selected"));
+            document.querySelector('.car-card[data-type="balanced"]').classList.add("selected");
+            p1CarType = 'balanced';
+        } else {
+            showScreen(aiSelectScreen);
+            currentState = STATE.AI_SELECT;
+        }
     } else {
         updateCarSelectUI();
         showScreen(carSelectScreen);
@@ -207,7 +230,11 @@ difficultyBackBtn.addEventListener("click", () => {
 });
 
 backBtn.addEventListener("click", () => {
-    if (gameMode === 'single') {
+    const isDrift = (twoDMode === 'drift');
+    if (isDrift) {
+        showScreen(twodSelectScreen);
+        currentState = STATE.TWOD_SELECT;
+    } else if (gameMode === 'single') {
         showScreen(aiSelectScreen);
         currentState = STATE.AI_SELECT;
     } else {
@@ -237,10 +264,61 @@ startBtn.addEventListener("click", () => {
         carCards.forEach(c => c.classList.remove("selected"));
         document.querySelector('.car-card[data-type="balanced"]').classList.add("selected");
     } else {
+        updateTrackSelectUI();
         showScreen(trackSelectScreen);
         currentState = STATE.TRACK_SELECT;
     }
 });
+
+function updateTrackSelectUI() {
+    const isDrift = (twoDMode === 'drift');
+    let hasSelectedVisible = false;
+    
+    trackCards.forEach(card => {
+        const trackType = card.dataset.track;
+        if (trackType === 'drift_arena') {
+            if (isDrift) {
+                card.classList.remove("hidden");
+            } else {
+                card.classList.add("hidden");
+                if (selectedTrackType === 'drift_arena') {
+                    card.classList.remove("selected");
+                }
+            }
+        } else {
+            // Hide standard race tracks in drift mode, show them in other modes
+            if (isDrift) {
+                card.classList.add("hidden");
+                if (selectedTrackType === trackType) {
+                    card.classList.remove("selected");
+                }
+            } else {
+                card.classList.remove("hidden");
+            }
+        }
+        
+        if (card.classList.contains("selected") && !card.classList.contains("hidden")) {
+            hasSelectedVisible = true;
+        }
+    });
+    
+    if (!hasSelectedVisible) {
+        trackCards.forEach(c => c.classList.remove("selected"));
+        if (isDrift) {
+            const driftCard = document.querySelector('.track-card[data-track="drift_arena"]');
+            if (driftCard) {
+                driftCard.classList.add("selected");
+                selectedTrackType = 'drift_arena';
+            }
+        } else {
+            const ovalCard = document.querySelector('.track-card[data-track="oval"]');
+            if (ovalCard) {
+                ovalCard.classList.add("selected");
+                selectedTrackType = 'oval';
+            }
+        }
+    }
+}
 
 trackCards.forEach(card => {
     card.addEventListener("click", () => {
@@ -261,14 +339,19 @@ backToCarBtn.addEventListener("click", () => {
 });
 document.getElementById("btn-restart").addEventListener("click", initRace);
 document.getElementById("btn-menu").addEventListener("click", () => {
-    showScreen(menuScreen);
-    currentState = STATE.MENU;
-    nextBtn.disabled = true;
-    nextBtn.innerText = "SELECT MODE TO CONTINUE";
-    singleModeBtn.classList.remove("selected");
-    splitModeBtn.classList.remove("selected");
-    p2Instr.classList.add("hidden");
-    gameMode = null;
+    if (twoDMode === 'drift') {
+        showScreen(twodSelectScreen);
+        currentState = STATE.TWOD_SELECT;
+    } else {
+        showScreen(menuScreen);
+        currentState = STATE.MENU;
+        nextBtn.disabled = true;
+        nextBtn.innerText = "SELECT MODE TO CONTINUE";
+        singleModeBtn.classList.remove("selected");
+        splitModeBtn.classList.remove("selected");
+        p2Instr.classList.add("hidden");
+        gameMode = null;
+    }
 });
 
 // Screens state manager
@@ -286,7 +369,7 @@ function showScreen(screen) {
 }
 
 function updateCarSelectUI() {
-    const isDrift = (graphicsMode === '2d' && twoDMode === 'drift');
+    const isDrift = (twoDMode === 'drift');
     const cards = document.querySelectorAll(".car-card");
     cards.forEach(card => {
         const type = card.dataset.type;
@@ -360,25 +443,28 @@ function initRace() {
     cars = [];
     particles = [];
     
-    // Map p1CarType and p2CarType to drift car types if in 2D Drift mode
+    // Map p1CarType and p2CarType to drift car types if in Drift mode
     let p1Type = p1CarType;
     let p2Type = p2CarType;
-    if (graphicsMode === '2d' && twoDMode === 'drift') {
+    if (twoDMode === 'drift') {
         p1Type = p1CarType === 'fast' ? 'pro' : (p1CarType === 'balanced' ? 'street' : 'beginner');
         p2Type = p2CarType === 'fast' ? 'pro' : (p2CarType === 'balanced' ? 'street' : 'beginner');
     }
     
-    const p1Stats = (graphicsMode === '2d' && twoDMode === 'drift') ? DRIFT_CAR_TYPES[p1Type] : CAR_TYPES[p1Type];
-    const p2Stats = (graphicsMode === '2d' && twoDMode === 'drift') ? DRIFT_CAR_TYPES[p2Type] : CAR_TYPES[p2Type];
+    const p1Stats = (twoDMode === 'drift') ? DRIFT_CAR_TYPES[p1Type] : CAR_TYPES[p1Type];
+    const p2Stats = (twoDMode === 'drift') ? DRIFT_CAR_TYPES[p2Type] : CAR_TYPES[p2Type];
 
     if (gameMode === 'single') {
         // Human player
         const player = new Car(180, 460, -Math.PI / 2, p1Stats.color, p1Controls, false, p1Type);
-        // AI Opponent with selected difficulty
-        const aiCar = new Car(260, 460, -Math.PI / 2, "#ff007f", null, true, (graphicsMode === '2d' && twoDMode === 'drift') ? 'street' : 'balanced', selectedAIDifficulty);
-        
         cars.push(player);
-        cars.push(aiCar);
+        
+        // Spawn AI Opponent only if NOT in Drift Mode
+        const isDrift = (twoDMode === 'drift');
+        if (!isDrift) {
+            const aiCar = new Car(260, 460, -Math.PI / 2, "#ff007f", null, true, 'balanced', selectedAIDifficulty);
+            cars.push(aiCar);
+        }
         
         document.getElementById("hud").classList.remove("hidden");
         document.getElementById("hud-1v1").classList.add("hidden");
@@ -483,32 +569,42 @@ function updateHUD() {
         }
     }
 
+    const isDrift = (twoDMode === 'drift');
+
     if (gameMode === 'single') {
         const player = cars[0];
-        if (graphicsMode === '2d' && twoDMode === 'drift') {
+        if (isDrift) {
             document.getElementById("hud-lap-label").innerText = "DRIFT";
             document.getElementById("hud-lap").innerText = player.driftScore;
+            
+            let remaining = 35000 - elapsed;
+            if (remaining < 0) remaining = 0;
+            document.getElementById("hud-time").innerText = formatTime(remaining);
         } else {
             document.getElementById("hud-lap-label").innerText = "LAPS";
             document.getElementById("hud-lap").innerText = player.finished ? "FINISHED" : `${player.lap}/3`;
+            document.getElementById("hud-time").innerText = formatTime(elapsed);
         }
-        document.getElementById("hud-time").innerText = formatTime(elapsed);
     } else {
         const p1 = cars[0];
         const p2 = cars[1];
         
-        if (graphicsMode === '2d' && twoDMode === 'drift') {
+        if (isDrift) {
             document.getElementById("p1-lap-label").innerText = "P1 DRIFT";
             document.getElementById("p1-lap").innerText = p1.driftScore;
             document.getElementById("p2-lap-label").innerText = "P2 DRIFT";
             document.getElementById("p2-lap").innerText = p2.driftScore;
+            
+            let remaining = 35000 - elapsed;
+            if (remaining < 0) remaining = 0;
+            document.getElementById("hud-1v1-time").innerText = formatTime(remaining);
         } else {
             document.getElementById("p1-lap-label").innerText = "P1 LAPS";
             document.getElementById("p1-lap").innerText = p1.finished ? "FINISHED" : `${p1.lap}/3`;
             document.getElementById("p2-lap-label").innerText = "P2 LAPS";
             document.getElementById("p2-lap").innerText = p2.finished ? "FINISHED" : `${p2.lap}/3`;
+            document.getElementById("hud-1v1-time").innerText = formatTime(elapsed);
         }
-        document.getElementById("hud-1v1-time").innerText = formatTime(elapsed);
     }
 }
 
@@ -582,10 +678,10 @@ function gameLoop() {
         updateHUD();
         
         // Check if race ended
-        if (graphicsMode === '2d' && twoDMode === 'drift') {
-            // Drift mode ends after 45 seconds of play
+        if (twoDMode === 'drift') {
+            // Drift mode ends after 35 seconds of play
             const elapsed = Date.now() - startTime;
-            if (elapsed >= 45000) {
+            if (elapsed >= 35000) {
                 cars.forEach(car => {
                     car.finished = true;
                     car.finishedTime = Date.now();
@@ -593,8 +689,8 @@ function gameLoop() {
                 endRace();
             }
         } else {
-            const allFinished = cars.every(c => c.finished);
-            if (allFinished) {
+            const shouldEnd = cars.every(c => c.finished);
+            if (shouldEnd) {
                 endRace();
             }
         }
@@ -649,9 +745,15 @@ function endRace() {
     const resultsTable = document.getElementById("results-table");
     resultsTable.innerHTML = "";
     
+    const isDrift = (twoDMode === 'drift');
+    const finishTitle = document.querySelector("#game-over .finish-title");
+    if (finishTitle) {
+        finishTitle.innerText = isDrift ? "DRIFT RUN FINISHED" : "RACE FINISHED";
+    }
+    
     // Sort players/cars by finished time (race) or driftScore (drift)
     let sortedCars;
-    if (graphicsMode === '2d' && twoDMode === 'drift') {
+    if (isDrift) {
         sortedCars = [...cars].sort((a, b) => b.driftScore - a.driftScore);
     } else {
         sortedCars = [...cars].sort((a, b) => a.finishedTime - b.finishedTime);
@@ -661,8 +763,8 @@ function endRace() {
     if (gameMode === 'single') {
         const playerWon = (sortedCars[0] === cars[0]);
         isWin = playerWon;
-        if (graphicsMode === '2d' && twoDMode === 'drift') {
-            winnerAnnounce.innerText = playerWon ? `YOU WON! SCORE: ${cars[0].driftScore}` : `AI OPPONENT WON! SCORE: ${cars[1].driftScore}`;
+        if (isDrift) {
+            winnerAnnounce.innerText = `FINAL SCORE: ${cars[0].driftScore}`;
         } else {
             winnerAnnounce.innerText = playerWon ? "YOU WON THE RACE!" : "AI OPPONENT WON!";
         }
@@ -670,7 +772,7 @@ function endRace() {
     } else {
         const p1Won = (sortedCars[0] === cars[0]);
         isWin = true; // In 1v1, someone always wins
-        if (graphicsMode === '2d' && twoDMode === 'drift') {
+        if (isDrift) {
             winnerAnnounce.innerText = p1Won ? `PLAYER 1 WINS! SCORE: ${cars[0].driftScore}` : `PLAYER 2 WINS! SCORE: ${cars[1].driftScore}`;
         } else {
             winnerAnnounce.innerText = p1Won ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
@@ -689,7 +791,7 @@ function endRace() {
             label = (car === cars[0]) ? "PLAYER 1 (CYAN)" : "PLAYER 2 (MAGENTA)";
         }
         
-        if (graphicsMode === '2d' && twoDMode === 'drift') {
+        if (twoDMode === 'drift') {
             row.innerHTML = `
                 <span>#${index + 1} ${label}</span>
                 <span>${car.driftScore} PTS</span>

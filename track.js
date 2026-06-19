@@ -252,7 +252,23 @@ const TRACK_CONFIGS = {
     grand: Object.assign({
         name: "Nürburgring Inspired Circuit",
         description: "A legendary, long flowing circuit with challenging elevations, fast sweepers, and technical corners."
-    }, generateSplineTrack(nurburgringControlPoints, 105, 258))
+    }, generateSplineTrack(nurburgringControlPoints, 105, 258)),
+    drift_arena: Object.assign(generateSplineTrack([
+        { x: 180, y: 460, z: 0 },    // Start/Finish line (left straight)
+        { x: 180, y: 340, z: 0 },    // Left straight going up
+        { x: 300, y: 180, z: 0 },    // Top-left outer curve
+        { x: 600, y: 320, z: 0 },    // Center neck top (slight pinch)
+        { x: 900, y: 180, z: 0 },    // Top-right outer curve
+        { x: 1020, y: 400, z: 0 },   // Right hairpin apex (circular)
+        { x: 900, y: 620, z: 0 },    // Bottom-right outer curve
+        { x: 600, y: 480, z: 0 },    // Center neck bottom (slight pinch)
+        { x: 300, y: 620, z: 0 },    // Bottom-left outer curve
+        { x: 180, y: 560, z: 0 }     // Rejoins left straight
+    ], 160, 120), {
+        name: "Drift Arena",
+        description: "A professional drift park featuring a smooth peanut-loop layout, two large drift bowls, and transitions.",
+        obstacles: []
+    })
 };
 
 class Track {

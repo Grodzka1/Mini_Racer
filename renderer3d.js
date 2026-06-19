@@ -912,7 +912,7 @@ class Renderer3D {
                 let angle = Math.atan2(p2Top.y - p1Top.y, p2Top.x - p1Top.x);
                 // For spline-generated tracks (sharp and grand), the outer/inner walls are opposite
                 // compared to the manual oval track, causing the text to draw upside down. Rotate by 180 deg to fix.
-                if (track.type === 'sharp' || track.type === 'grand') {
+                if (track.type === 'sharp' || track.type === 'grand' || track.type === 'drift_arena') {
                     angle += Math.PI;
                 }
 

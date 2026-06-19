@@ -503,6 +503,7 @@ canvas {
 .oval-preview { border-color: #00f0ff; }
 .sharp-preview { border-color: #ff007f; }
 .grand-preview { border-color: #ffffff; }
+.drift-arena-preview { border-color: #00ff66; }
 
 .track-desc {
     font-size: 0.8rem;

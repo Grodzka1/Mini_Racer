@@ -483,11 +483,16 @@ class Car {
             
             // If crossed start/finish checkpoint (index 0)
             if (this.currentCheckpoint === 0) {
-                if (this.lap < 3) {
+                const isDrift = (typeof twoDMode !== 'undefined' && twoDMode === 'drift');
+                if (isDrift) {
                     this.lap++;
                 } else {
-                    this.finished = true;
-                    this.finishedTime = Date.now();
+                    if (this.lap < 3) {
+                        this.lap++;
+                    } else {
+                        this.finished = true;
+                        this.finishedTime = Date.now();
+                    }
                 }
             }
         }
