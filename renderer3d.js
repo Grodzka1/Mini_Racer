@@ -18,6 +18,9 @@ class Renderer3D {
         this.lfaCanvas.height = 512;
         this.lfaLoaded = false;
         this.proceduralCar = null;
+
+        // Customizable finish line gantry text
+        this.gantryText = "START / FINISH";
     }
 
     createProceduralCar(colorHex) {
@@ -518,18 +521,54 @@ class Renderer3D {
             }
         });
 
+        // 5. Add Start/Finish line gantry structure (exactly at dense segment index 0)
+        const sStart = this.denseSegments[0];
+        if (sStart) {
+            const X1 = sStart.outer.x;
+            const Y1 = sStart.outer.y;
+            const Z1 = sStart.outer.z || 0;
+
+            const X2 = sStart.inner.x;
+            const Y2 = sStart.inner.y;
+            const Z2 = sStart.inner.z || 0;
+
+            // Tall enough for cars to pass under (gantry height is 35, sign board is from 27 to 35)
+            const gantryHeight = 35;
+            const trussHeight = 27;
+
+            const p1Base = this.project(X1, Y1, Z1, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p1Top = this.project(X1, Y1, Z1 + gantryHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p1TrussBot = this.project(X1, Y1, Z1 + trussHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+
+            const p2Base = this.project(X2, Y2, Z2, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p2Top = this.project(X2, Y2, Z2 + gantryHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+            const p2TrussBot = this.project(X2, Y2, Z2 + trussHeight, camX, camY, camAngle, width, height, yOffset, camZ);
+
+            const depth = (p1Base.depth + p2Base.depth) / 2;
+
+            if (depth >= 2) {
+                drawTasks.push({
+                    depth: depth,
+                    type: 'gantry',
+                    p1Base,
+                    p1Top,
+                    p1TrussBot,
+                    p2Base,
+                    p2Top,
+                    p2TrussBot
+                });
+            }
+        }
+
         // Separate tasks by type and sort each category by depth descending (furthest first)
         const roadTasks = drawTasks.filter(t => t.type === 'road').sort((a, b) => b.depth - a.depth);
-        const objectTasks = drawTasks.filter(t => t.type === 'object').sort((a, b) => b.depth - a.depth);
-        const carTasks = drawTasks.filter(t => t.type === 'car').sort((a, b) => b.depth - a.depth);
-        const particleTasks = drawTasks.filter(t => t.type === 'particle').sort((a, b) => b.depth - a.depth);
+        // All non-road tasks (objects, cars, particles, gantry) are sorted together by depth to preserve occlusion
+        const nonRoadTasks = drawTasks.filter(t => t.type !== 'road').sort((a, b) => b.depth - a.depth);
 
         // Render according to strict requirements:
         // 1. Draw road first.
-        // 2. Draw roadside objects second.
-        // 3. Draw cars after the road.
-        // 4. Draw particles last.
-        const orderedTasks = [...roadTasks, ...objectTasks, ...carTasks, ...particleTasks];
+        // 2. Draw all non-road elements sorted in correct depth order.
+        const orderedTasks = [...roadTasks, ...nonRoadTasks];
 
         // Execute draw tasks
         orderedTasks.forEach(task => {
@@ -716,6 +755,101 @@ class Renderer3D {
                     ctx.fillStyle = part.color;
                     ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
                 }
+                ctx.restore();
+            } else if (task.type === 'gantry') {
+                const { p1Base, p1Top, p1TrussBot, p2Base, p2Top, p2TrussBot } = task;
+                const scale1 = p1Base.scale;
+                const scale2 = p2Base.scale;
+
+                // Support pillar width scales with perspective depth
+                const w1 = Math.max(2, 4.5 * scale1);
+                const w2 = Math.max(2, 4.5 * scale2);
+
+                ctx.save();
+
+                // 1. Draw Outer Pillar (Left Side relative to clockwise flow)
+                ctx.fillStyle = "#151221";
+                ctx.strokeStyle = "#00f0ff";
+                ctx.lineWidth = Math.max(1, 2.5 / p1Base.depth);
+                ctx.beginPath();
+                ctx.moveTo(p1Base.x - w1 / 2, p1Base.y);
+                ctx.lineTo(p1Top.x - w1 / 2, p1Top.y);
+                ctx.lineTo(p1Top.x + w1 / 2, p1Top.y);
+                ctx.lineTo(p1Base.x + w1 / 2, p1Base.y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Diagonal bracing details on Pillar 1
+                ctx.strokeStyle = "rgba(0, 240, 255, 0.4)";
+                ctx.beginPath();
+                ctx.moveTo(p1Base.x - w1 / 2, p1Base.y);
+                ctx.lineTo(p1Top.x + w1 / 2, p1Top.y);
+                ctx.moveTo(p1Base.x + w1 / 2, p1Base.y);
+                ctx.lineTo(p1Top.x - w1 / 2, p1Top.y);
+                ctx.stroke();
+
+                // 2. Draw Inner Pillar (Right Side relative to clockwise flow)
+                ctx.fillStyle = "#151221";
+                ctx.strokeStyle = "#ff007f";
+                ctx.lineWidth = Math.max(1, 2.5 / p2Base.depth);
+                ctx.beginPath();
+                ctx.moveTo(p2Base.x - w2 / 2, p2Base.y);
+                ctx.lineTo(p2Top.x - w2 / 2, p2Top.y);
+                ctx.lineTo(p2Top.x + w2 / 2, p2Top.y);
+                ctx.lineTo(p2Base.x + w2 / 2, p2Base.y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Diagonal bracing details on Pillar 2
+                ctx.strokeStyle = "rgba(255, 0, 127, 0.4)";
+                ctx.beginPath();
+                ctx.moveTo(p2Base.x - w2 / 2, p2Base.y);
+                ctx.lineTo(p2Top.x + w2 / 2, p2Top.y);
+                ctx.moveTo(p2Base.x + w2 / 2, p2Base.y);
+                ctx.lineTo(p2Top.x - w2 / 2, p2Top.y);
+                ctx.stroke();
+
+                // 3. Draw Gantry Crossbar Signboard
+                ctx.fillStyle = "#0c0a12";
+                ctx.shadowColor = "#00f0ff";
+                ctx.shadowBlur = Math.min(15, 120 / task.depth);
+                ctx.strokeStyle = "#00f0ff";
+                ctx.lineWidth = Math.max(2, 4 / task.depth);
+
+                ctx.beginPath();
+                ctx.moveTo(p1Top.x, p1Top.y);
+                ctx.lineTo(p2Top.x, p2Top.y);
+                ctx.lineTo(p2TrussBot.x, p2TrussBot.y);
+                ctx.lineTo(p1TrussBot.x, p1TrussBot.y);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Reset shadow blur before writing text
+                ctx.shadowBlur = 0;
+
+                // 4. Draw customizable text at the center of the gantry signboard
+                const cx = (p1Top.x + p2Top.x + p2TrussBot.x + p1TrussBot.x) / 4;
+                const cy = (p1Top.y + p2Top.y + p2TrussBot.y + p1TrussBot.y) / 4;
+                const bh = Math.hypot(p1Top.x - p1TrussBot.x, p1Top.y - p1TrussBot.y);
+                const angle = Math.atan2(p2Top.y - p1Top.y, p2Top.x - p1Top.x);
+
+                ctx.translate(cx, cy);
+                ctx.rotate(angle);
+
+                const fontSize = Math.max(4, bh * 0.55);
+                ctx.font = `bold ${fontSize}px "Orbitron", sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+
+                // Text neon glow shadow
+                ctx.shadowColor = "#ff007f";
+                ctx.shadowBlur = Math.min(10, 80 / task.depth);
+                ctx.fillStyle = "#ffffff";
+                ctx.fillText(this.gantryText || "START / FINISH", 0, 0);
+
                 ctx.restore();
             }
         });
