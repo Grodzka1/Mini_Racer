@@ -137,9 +137,9 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Display top 10
-        const top10 = records.slice(0, 10);
-        top10.forEach((record, index) => {
+        // Display top 3
+        const top3 = records.slice(0, 3);
+        top3.forEach((record, index) => {
             const row = document.createElement('tr');
             
             const rankTd = document.createElement('td');

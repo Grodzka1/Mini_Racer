@@ -174,16 +174,16 @@ class Car {
         this.collisionCooldown = 0;
     }
 
-    update(keys, track, playerCar = null) {
+    update(keys, track, playerCar = null, dt = 1.0) {
         if (this.collisionCooldown > 0) {
-            this.collisionCooldown--;
+            this.collisionCooldown -= dt;
         }
 
         if (this.finished) {
             // Decelerate to stop if crossed the line
-            this.speed -= this.friction * 2;
+            this.speed -= this.friction * 2 * dt;
             if (this.speed < 0) this.speed = 0;
-            this.move();
+            this.move(dt);
             return;
         }
 
@@ -198,16 +198,16 @@ class Car {
         }
 
         if (this.isAI) {
-            this.updateAI(track, playerCar);
+            this.updateAI(track, playerCar, dt);
         } else {
-            this.updatePlayer(keys);
+            this.updatePlayer(keys, dt);
         }
 
         // Save prevX and prevY right before movement
         this.prevX = this.x;
         this.prevY = this.y;
 
-        this.move();
+        this.move(dt);
         this.handleDrifting();
         
         // Increment drift score when drifting
@@ -298,27 +298,27 @@ class Car {
         });
     }
 
-    updatePlayer(keys) {
+    updatePlayer(keys, dt = 1.0) {
         // Accelerate
         if (keys[this.controls.up]) {
-            this.speed += this.acceleration;
+            this.speed += this.acceleration * dt;
             if (this.speed > this.maxSpeed) this.speed = this.maxSpeed;
         }
         // Brake / Reverse
         else if (keys[this.controls.down]) {
-            this.speed -= this.acceleration;
+            this.speed -= this.acceleration * dt;
             if (this.speed < -this.maxSpeed / 2) this.speed = -this.maxSpeed / 2;
         }
         // Friction / Natural deceleration
         else {
-            if (this.speed > 0) this.speed -= this.friction;
-            else if (this.speed < 0) this.speed += this.friction;
-            if (Math.abs(this.speed) < this.friction) this.speed = 0;
+            if (this.speed > 0) this.speed -= this.friction * dt;
+            else if (this.speed < 0) this.speed += this.friction * dt;
+            if (Math.abs(this.speed) < this.friction * dt) this.speed = 0;
         }
 
         // Steer (only if moving)
         if (this.speed !== 0) {
-            const currentSteer = this.steerAngle * (this.speed > 0 ? 1 : -1);
+            const currentSteer = this.steerAngle * (this.speed > 0 ? 1 : -1) * dt;
             if (keys[this.controls.left]) {
                 this.angle -= currentSteer;
             }
@@ -328,7 +328,7 @@ class Car {
         }
     }
 
-    updateAI(track, playerCar = null) {
+    updateAI(track, playerCar = null, dt = 1.0) {
         const aiStats = AI_DIFFICULTIES[this.difficulty];
 
         // Path following: Find vector to target node
@@ -353,7 +353,7 @@ class Car {
 
         // 2. Mistake System
         if (this.mistakeTimer > 0) {
-            this.mistakeTimer--;
+            this.mistakeTimer -= dt;
         } else if (Math.random() < aiStats.mistakeChance) {
             this.mistakeTimer = 60 + Math.random() * 60; // Mistake lasts 1-2 seconds
             this.mistakeOffset = (Math.random() - 0.5) * 0.5; // Random steering offset
@@ -362,7 +362,7 @@ class Car {
         // 3. Wall Recovery Logic
         let targetAngle = Math.atan2(dy, dx);
         if (this.recoveringFromWall > 0) {
-            this.recoveringFromWall--;
+            this.recoveringFromWall -= dt;
             // Blend target angle with normal pointing away from wall
             const normalAngle = Math.atan2(this.recoveryNormalY, this.recoveryNormalX);
             targetAngle = targetAngle * 0.7 + normalAngle * 0.3;
@@ -379,7 +379,7 @@ class Car {
         // AI Steering - Smooth proportional steering to eliminate twitching and ensure smooth line tracking
         if (Math.abs(angleDiff) > aiStats.steerPrecision) {
             const steerStrength = Math.min(1.0, Math.abs(angleDiff) / 0.25);
-            this.angle += Math.sign(angleDiff) * this.steerAngle * steerStrength;
+            this.angle += Math.sign(angleDiff) * this.steerAngle * steerStrength * dt;
         }
 
         // AI Acceleration / Braking
@@ -392,17 +392,17 @@ class Car {
         }
 
         if (this.speed < targetSpeed) {
-            this.speed += this.acceleration * 0.8;
+            this.speed += this.acceleration * 0.8 * dt;
         } else {
-            this.speed -= this.deceleration;
+            this.speed -= this.deceleration * dt;
         }
 
         // Stuck recovery
         if (Math.abs(this.speed) < 0.2) {
-            this.aiStuckTime++;
+            this.aiStuckTime += dt;
             if (this.aiStuckTime > 120) {
                 this.speed = -1.5;
-                this.angle += 0.3;
+                this.angle += 0.3 * dt;
                 if (this.aiStuckTime > 180) {
                     this.aiStuckTime = 0;
                 }
@@ -412,7 +412,7 @@ class Car {
         }
     }
 
-    move() {
+    move(dt = 1.0) {
         // If drifting/sliding, the actual direction of motion lags/slides behind the car's heading (understeer/oversteer)
         if (this.isDrifting && !this.isAI) { // Only human players experience drift slip; AI moves exactly where it points
             let driftResponse = 0.05 * this.weight; // Heavy Car defaults to 0.08
@@ -437,13 +437,13 @@ class Car {
                 }
             }
 
-            this.moveAngle += diff * driftResponse;
+            this.moveAngle += diff * driftResponse * dt;
         } else {
             this.moveAngle = this.angle;
         }
 
-        this.x += Math.cos(this.moveAngle) * this.speed;
-        this.y += Math.sin(this.moveAngle) * this.speed;
+        this.x += Math.cos(this.moveAngle) * this.speed * dt;
+        this.y += Math.sin(this.moveAngle) * this.speed * dt;
     }
 
     handleDrifting() {

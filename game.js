@@ -628,15 +628,48 @@ function saveLeaderboardRecord(name, mode, trackType, carType, scoreOrTime) {
     const records = loadLeaderboard(graphicsMode, mode);
     const dateStr = new Date().toLocaleDateString();
     
-    records.push({
-        name,
-        graphicsMode: graphicsMode,
-        mode: mode,
-        track: trackType,
-        car: carType,
-        value: scoreOrTime,
-        date: dateStr
-    });
+    // Check for duplicate name case-insensitively
+    const existingIndex = records.findIndex(r => r.name.toLowerCase() === name.toLowerCase());
+    
+    if (existingIndex !== -1) {
+        const existingRecord = records[existingIndex];
+        let isBetter = false;
+        if (mode === 'race') {
+            isBetter = scoreOrTime < existingRecord.value;
+        } else {
+            isBetter = scoreOrTime > existingRecord.value;
+        }
+        
+        if (isBetter) {
+            // Replace with better score/time
+            existingRecord.value = scoreOrTime;
+            existingRecord.track = trackType;
+            existingRecord.car = carType;
+            existingRecord.date = dateStr;
+            existingRecord.name = name; // Update casing if different
+        } else {
+            // Current run is not better, so we do not update and do not save duplicate
+            if (mode === 'race') {
+                records.sort((a, b) => a.value - b.value);
+            } else {
+                records.sort((a, b) => b.value - a.value);
+            }
+            const top3 = records.slice(0, 3);
+            localStorage.setItem(`miniracer_leaderboard_${graphicsMode}_${mode}`, JSON.stringify(top3));
+            return -1;
+        }
+    } else {
+        // No duplicate, add the new record
+        records.push({
+            name,
+            graphicsMode: graphicsMode,
+            mode: mode,
+            track: trackType,
+            car: carType,
+            value: scoreOrTime,
+            date: dateStr
+        });
+    }
     
     // Sort: Race mode: lower is better; Drift mode: higher is better
     if (mode === 'race') {
@@ -645,12 +678,12 @@ function saveLeaderboardRecord(name, mode, trackType, carType, scoreOrTime) {
         records.sort((a, b) => b.value - a.value);
     }
     
-    // Keep only top 10
-    const top10 = records.slice(0, 10);
-    localStorage.setItem(`miniracer_leaderboard_${graphicsMode}_${mode}`, JSON.stringify(top10));
+    // Keep only top 3
+    const top3 = records.slice(0, 3);
+    localStorage.setItem(`miniracer_leaderboard_${graphicsMode}_${mode}`, JSON.stringify(top3));
     
-    // Return index if it made top 10, otherwise -1
-    return top10.findIndex(r => r.name === name && r.value === scoreOrTime && r.date === dateStr);
+    // Return index if it made top 3, otherwise -1
+    return top3.findIndex(r => r.name.toLowerCase() === name.toLowerCase() && r.value === scoreOrTime && r.date === dateStr);
 }
 
 function sanitizeExistingLeaderboards() {
@@ -666,7 +699,9 @@ function sanitizeExistingLeaderboards() {
                         // Keep only if name matches format AND is not vulgar
                         return validatePlayerNameFormat(name) && !isVulgar(name);
                     });
-                    localStorage.setItem(key, JSON.stringify(cleanRecords));
+                    // Restrict existing storage to top 3
+                    const top3 = cleanRecords.slice(0, 3);
+                    localStorage.setItem(key, JSON.stringify(top3));
                 } catch (e) {
                     console.error("Error parsing leaderboard data during sanitization", e);
                 }
@@ -679,6 +714,7 @@ sanitizeExistingLeaderboards();
 
 function renderLeaderboard() {
     const records = loadLeaderboard(currentLeaderboardGraphics, currentLeaderboardTab);
+    const top3 = records.slice(0, 3);
     leaderboardContent.innerHTML = "";
     
     // Render headers
@@ -700,7 +736,7 @@ function renderLeaderboard() {
     }
     leaderboardContent.appendChild(headerRow);
     
-    if (records.length === 0) {
+    if (top3.length === 0) {
         const emptyRow = document.createElement("div");
         emptyRow.className = "leaderboard-row";
         emptyRow.innerHTML = `<span style="width: 100%; text-align: center; color: #888;">NO RECORDS YET</span>`;
@@ -708,7 +744,7 @@ function renderLeaderboard() {
         return;
     }
     
-    records.forEach((record, index) => {
+    top3.forEach((record, index) => {
         const row = document.createElement("div");
         row.className = "leaderboard-row";
         
@@ -1027,15 +1063,35 @@ function formatTime(ms) {
     return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${centiseconds.toString().padStart(2, '0')}`;
 }
 
+// Profiling and Time-based movement variables
+let perfLastTime = performance.now();
+let perfFrameCount = 0;
+let perfFps = 0;
+let perfAccumulatedFpsTime = 0;
+let perfLastUpdateMs = 0;
+let perfLastRenderMs = 0;
+
+let lastFrameTime = performance.now();
+
 // Frame Update Loop
 function gameLoop() {
+    const nowTime = performance.now();
+    let dt = (nowTime - lastFrameTime) / 16.666; // 1.0 at 60 FPS
+    lastFrameTime = nowTime;
+    
+    // Clamp deltaTime to avoid huge jumps on window stutters
+    if (dt > 3.0) dt = 3.0;
+    if (dt < 0.1) dt = 0.1;
+
+    const updateStart = performance.now();
+    
     // Human player for rubber-banding (assuming first car is human in single mode)
     const humanPlayer = (gameMode === 'single') ? cars[0] : null;
 
     // Update cars
     cars.forEach(car => {
         if (currentState === STATE.PLAYING || (currentState === STATE.FINISHED && car.finished)) {
-            car.update(keys, track, humanPlayer);
+            car.update(keys, track, humanPlayer, dt);
         }
         
         // Spawn smoke if drifting
@@ -1057,13 +1113,17 @@ function gameLoop() {
         }
     }
 
-    // Update particles (don't draw yet)
-    if (particles.length > 500) particles.splice(0, particles.length - 500);
+    // Update particles (don't draw yet) - Capped to 150 to optimize 3D rendering
+    if (particles.length > 150) particles.splice(0, particles.length - 150);
     particles = particles.filter(p => {
         p.update();
         return p.life > 0;
     });
 
+    const updateEnd = performance.now();
+    perfLastUpdateMs = updateEnd - updateStart;
+
+    const renderStart = performance.now();
     // Render step: choose between 2D and 3D paths
     if (graphicsMode === "3d" && (currentState === STATE.PLAYING || currentState === STATE.COUNTDOWN || currentState === STATE.FINISHED)) {
         renderer3D.render(ctx, canvas, track, cars, particles, gameMode);
@@ -1083,6 +1143,8 @@ function gameLoop() {
             p.draw(ctx);
         });
     }
+    const renderEnd = performance.now();
+    perfLastRenderMs = renderEnd - renderStart;
 
     // State progression check
     if (currentState === STATE.PLAYING) {
@@ -1105,6 +1167,24 @@ function gameLoop() {
                 endRace();
             }
         }
+    }
+
+    // Calculate FPS and print debug info to console
+    perfFrameCount++;
+    const now = performance.now();
+    const fpsDt = now - perfLastTime;
+    perfLastTime = now;
+    perfAccumulatedFpsTime += fpsDt;
+    if (perfAccumulatedFpsTime >= 1000) {
+        perfFps = Math.round((perfFrameCount * 1000) / perfAccumulatedFpsTime);
+        perfFrameCount = 0;
+        perfAccumulatedFpsTime = 0;
+        
+        const activeParticles = particles.length;
+        const activeAICars = cars.filter(c => c.isAI).length;
+        const wallSegmentCount = track.outerWall.length + track.innerWall.length;
+        
+        console.log(`[PROFILE] FPS: ${perfFps} | Active Particles: ${activeParticles} | Active AI Cars: ${activeAICars} | Wall Segment Count: ${wallSegmentCount} | Update Time: ${perfLastUpdateMs.toFixed(2)} ms | Render Time: ${perfLastRenderMs.toFixed(2)} ms`);
     }
 
     requestAnimationFrame(gameLoop);

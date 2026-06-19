@@ -133,17 +133,28 @@ class Renderer3D {
 
         const frontLeft = wheelLGeom.clone();
         frontLeft.position.set(-0.85, 0.38, 1.1);
+        frontLeft.rotation.order = 'YXZ';
         const frontRight = wheelLGeom.clone();
         frontRight.position.set(0.85, 0.38, 1.1);
+        frontRight.rotation.order = 'YXZ';
         const rearLeft = wheelLGeom.clone();
         rearLeft.position.set(-0.85, 0.38, -1.1);
+        rearLeft.rotation.order = 'YXZ';
         const rearRight = wheelLGeom.clone();
         rearRight.position.set(0.85, 0.38, -1.1);
+        rearRight.rotation.order = 'YXZ';
 
         carGroup.add(frontLeft);
         carGroup.add(frontRight);
         carGroup.add(rearLeft);
         carGroup.add(rearRight);
+
+        carGroup.wheels = {
+            FL: frontLeft,
+            FR: frontRight,
+            RL: rearLeft,
+            RR: rearRight
+        };
 
         // 11. Headlights
         const headlightGeom = new THREE.BoxGeometry(0.25, 0.1, 0.1);
@@ -207,7 +218,7 @@ class Renderer3D {
         this.threeInitialized = true;
     }
 
-    renderLFA(steerAngle, colorHex, yawAngle = 0) {
+    renderLFA(steerAngle, colorHex, yawAngle = 0, wheelRotation = 0, frontSteerAngle = 0) {
         if (!this.proceduralCar) return;
 
         // Dynamic color update for procedural model
@@ -222,6 +233,21 @@ class Renderer3D {
         // Apply rotation, relative heading (yawAngle), and body roll based on steerAngle
         this.proceduralCar.rotation.y = -steerAngle - yawAngle;
         this.proceduralCar.rotation.z = steerAngle * 0.2; // slight body roll
+
+        // Update wheels rotation & steer
+        if (this.proceduralCar.wheels) {
+            const wheels = this.proceduralCar.wheels;
+            
+            // Spin all wheels around local X axle
+            wheels.FL.rotation.x = wheelRotation;
+            wheels.FR.rotation.x = wheelRotation;
+            wheels.RL.rotation.x = wheelRotation;
+            wheels.RR.rotation.x = wheelRotation;
+            
+            // Steer front wheels around Y axis
+            wheels.FL.rotation.y = -frontSteerAngle;
+            wheels.FR.rotation.y = -frontSteerAngle;
+        }
 
         this.lfaRenderer.render(this.lfaScene, this.lfaCamera);
     }
@@ -336,18 +362,79 @@ class Renderer3D {
         }
 
         this.currentTrackType = track.constructor.name;
+        
+        // Build spatial lookup grid for fast elevation checks
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        this.denseSegments.forEach(seg => {
+            if (seg.center.x < minX) minX = seg.center.x;
+            if (seg.center.x > maxX) maxX = seg.center.x;
+            if (seg.center.y < minY) minY = seg.center.y;
+            if (seg.center.y > maxY) maxY = seg.center.y;
+        });
+        
+        this.minX = minX - 100; // extra padding
+        this.minY = minY - 100;
+        this.maxX = maxX + 100;
+        this.maxY = maxY + 100;
+        this.gridRows = 40;
+        this.gridCols = 40;
+        this.cellWidth = (this.maxX - this.minX) / this.gridCols;
+        this.cellHeight = (this.maxY - this.minY) / this.gridRows;
+        
+        this.grid = Array.from({ length: this.gridRows }, () => 
+            Array.from({ length: this.gridCols }, () => [])
+        );
+        
+        this.denseSegments.forEach(seg => {
+            const col = Math.floor((seg.center.x - this.minX) / this.cellWidth);
+            const row = Math.floor((seg.center.y - this.minY) / this.cellHeight);
+            
+            // Add to 5x5 cells around to guarantee coverage for nearby points off the track centerline
+            for (let r = Math.max(0, row - 2); r <= Math.min(this.gridRows - 1, row + 2); r++) {
+                for (let c = Math.max(0, col - 2); c <= Math.min(this.gridCols - 1, col + 2); c++) {
+                    this.grid[r][c].push(seg);
+                }
+            }
+        });
     }
 
     getElevationAt(x, y) {
         if (!this.denseSegments || this.denseSegments.length === 0) return 0;
-        let closestSeg = this.denseSegments[0];
+        if (!this.grid) return this.denseSegments[0].z || 0;
+        
+        const col = Math.floor((x - this.minX) / this.cellWidth);
+        const row = Math.floor((y - this.minY) / this.cellHeight);
+        
+        const c = Math.max(0, Math.min(this.gridCols - 1, col));
+        const r = Math.max(0, Math.min(this.gridRows - 1, row));
+        
+        const candidates = this.grid[r][c];
+        if (!candidates || candidates.length === 0) {
+            // Fallback to linear search if cell is empty (uses fast squared distance)
+            let closestSeg = this.denseSegments[0];
+            let minDist = Infinity;
+            for (let i = 0; i < this.denseSegments.length; i++) {
+                const seg = this.denseSegments[i];
+                const dx = seg.center.x - x;
+                const dy = seg.center.y - y;
+                const distSq = dx * dx + dy * dy;
+                if (distSq < minDist) {
+                    minDist = distSq;
+                    closestSeg = seg;
+                }
+            }
+            return closestSeg.z || 0;
+        }
+        
+        let closestSeg = candidates[0];
         let minDist = Infinity;
-        // Search for the closest dense track segment to retrieve its interpolated elevation
-        for (let i = 0; i < this.denseSegments.length; i++) {
-            const seg = this.denseSegments[i];
-            const dist = Math.hypot(seg.center.x - x, seg.center.y - y);
-            if (dist < minDist) {
-                minDist = dist;
+        for (let i = 0; i < candidates.length; i++) {
+            const seg = candidates[i];
+            const dx = seg.center.x - x;
+            const dy = seg.center.y - y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < minDist) {
+                minDist = distSq;
                 closestSeg = seg;
             }
         }
@@ -789,8 +876,14 @@ class Renderer3D {
                 yawAngle = Math.atan2(Math.sin(yawAngle), Math.cos(yawAngle));
 
                 if (this.lfaLoaded) {
-                    // Render the procedural sports car model to lfaCanvas with relative yaw
-                    this.renderLFA(steerAngle, car.color, yawAngle);
+                    if (car.wheelRotation === undefined) {
+                        car.wheelRotation = 0;
+                    }
+                    // Spin wheels proportional to car speed
+                    car.wheelRotation += car.speed * 0.15;
+
+                    // Render the procedural sports car model to lfaCanvas with relative yaw, wheel rotation, and front steer rotation
+                    this.renderLFA(steerAngle, car.color, yawAngle, car.wheelRotation, steerAngle * 1.8);
 
                     ctx.save();
                     const carScale = 0.7; // Smaller scale so it fits the track perfectly
