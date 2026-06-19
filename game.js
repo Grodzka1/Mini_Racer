@@ -13,6 +13,8 @@ const STATE = {
     AI_SELECT: "AI_SELECT",
     CAR_SELECT: "CAR_SELECT",
     TRACK_SELECT: "TRACK_SELECT",
+    NAME_INPUT: "NAME_INPUT",
+    LEADERBOARD: "LEADERBOARD",
     COUNTDOWN: "COUNTDOWN",
     PLAYING: "PLAYING",
     FINISHED: "FINISHED"
@@ -21,6 +23,8 @@ const STATE = {
 let currentState = STATE.GRAPHICS_SELECT;
 let graphicsMode = "2d"; // "2d" or "3d"
 let twoDMode = "race"; // "race" or "drift" (applies to 2d mode)
+let p1Name = "Player 1";
+let p2Name = "Player 2";
 let gameMode = null; // 'single' or '1v1'
 let p1CarType = 'balanced';
 let p2CarType = 'balanced';
@@ -84,6 +88,27 @@ const carCards = document.querySelectorAll(".car-card");
 const trackCards = document.querySelectorAll(".track-card");
 const difficultyCards = document.querySelectorAll(".difficulty-card");
 const difficultyDesc = document.getElementById("difficulty-desc");
+
+// Player Name Input Elements
+const nameInputScreen = document.getElementById("name-input-screen");
+const nameConfirmBtn = document.getElementById("btn-name-confirm");
+const nameBackBtn = document.getElementById("btn-name-back");
+const p1NameInput = document.getElementById("player1-name");
+const p2NameInput = document.getElementById("player2-name");
+const p2NameGroup = document.getElementById("p2-name-group");
+const nameErrorMsg = document.getElementById("name-error-msg");
+
+// Leaderboard Elements
+const leaderboardScreen = document.getElementById("leaderboard-screen");
+const leaderboardContent = document.getElementById("leaderboard-content");
+const leaderboardBackBtn = document.getElementById("btn-leaderboard-back");
+const clearLeaderboardBtn = document.getElementById("btn-clear-leaderboard");
+const tabRaceBtn = document.getElementById("btn-tab-race");
+const tabDriftBtn = document.getElementById("btn-tab-drift");
+const mainLeaderboardBtn = document.getElementById("btn-leaderboard");
+const gameoverLeaderboardBtn = document.getElementById("btn-gameover-leaderboard");
+let currentLeaderboardTab = "race";
+let currentLeaderboardGraphics = "2d";
 
 
 // Graphics Selection Listeners
@@ -328,7 +353,7 @@ trackCards.forEach(card => {
     });
 });
 
-startRaceBtn.addEventListener("click", initRace);
+startRaceBtn.addEventListener("click", showNameInputScreen);
 backToCarBtn.addEventListener("click", () => {
     updateCarSelectUI();
     showScreen(carSelectScreen);
@@ -337,7 +362,7 @@ backToCarBtn.addEventListener("click", () => {
     document.getElementById("car-select-title").innerText = gameMode === 'single' ? "SELECT YOUR CAR" : "PLAYER 1: SELECT YOUR CAR";
     startBtn.innerText = gameMode === 'single' ? "CONTINUE TO TRACK SELECT" : "NEXT PLAYER";
 });
-document.getElementById("btn-restart").addEventListener("click", initRace);
+document.getElementById("btn-restart").addEventListener("click", showNameInputScreen);
 document.getElementById("btn-menu").addEventListener("click", () => {
     if (twoDMode === 'drift') {
         showScreen(twodSelectScreen);
@@ -354,7 +379,6 @@ document.getElementById("btn-menu").addEventListener("click", () => {
     }
 });
 
-// Screens state manager
 function showScreen(screen) {
     graphicsSelectScreen.classList.add("hidden");
     twodSelectScreen.classList.add("hidden");
@@ -363,6 +387,8 @@ function showScreen(screen) {
     aiSelectScreen.classList.add("hidden");
     carSelectScreen.classList.add("hidden");
     trackSelectScreen.classList.add("hidden");
+    nameInputScreen.classList.add("hidden");
+    leaderboardScreen.classList.add("hidden");
     gameContainer.classList.add("hidden");
     gameOverScreen.classList.add("hidden");
     screen.classList.remove("hidden");
@@ -427,6 +453,370 @@ function updateCarSelectUI() {
         }
     });
 }
+
+// Vulgarity checker list (Multilingual: English, Polish, German, Italian, Spanish, French)
+const VULGAR_WORDS = [
+    // English
+    "fuck", "shit", "ass", "bitch", "cunt", "dick", "bastard", "nigger", "faggot", "whore", "pussy", "asshole",
+    // Polish
+    "kurwa", "chuj", "jebac", "pierdol", "pizda", "suka", "kutas",
+    // German
+    "scheiss", "arsch", "schlampe", "wixer", "fotze", "hurensohn",
+    // Italian
+    "cazzo", "stronzo", "puttana", "vaffan", "coglione", "merda",
+    // Spanish
+    "mierda", "cabron", "puta", "joder", "pendejo", "gilipol", "maricon",
+    // French
+    "connard", "salope", "putain", "encule", "chier", "conne"
+];
+
+function isVulgar(name) {
+    // 1. Convert to lowercase
+    let normal = name.toLowerCase();
+    
+    // 2. Map lookalike characters to prevent bypass (e.g. 1 -> i, 0 -> o, etc.)
+    const charMap = {
+        '0': 'o', '1': 'i', 'l': 'i', '!': 'i', '3': 'e', '4': 'a', '@': 'a', '5': 's', '$': 's', 'v': 'u'
+    };
+    let substituted = normal.split('').map(c => charMap[c] || c).join('');
+    
+    // 3. Remove spaces, underscores, and special characters to catch hidden words
+    let clean = substituted.replace(/[^a-z0-9]/g, '');
+    
+    // 4. Collapse repeated consecutive characters (e.g. shiiit -> shit)
+    let collapsed = clean.replace(/(.)\1+/g, '$1');
+    
+    // 5. Check if any vulgar word is a substring of clean or collapsed
+    for (const word of VULGAR_WORDS) {
+        if (clean.includes(word) || collapsed.includes(word)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function validatePlayerNameFormat(name) {
+    const trimmed = name.trim();
+    if (trimmed.length < 3 || trimmed.length > 16) return false;
+    
+    // Allowed characters: letters, numbers, spaces, underscore
+    const regex = /^[A-Za-z0-9_ ]+$/;
+    if (!regex.test(trimmed)) return false;
+    
+    // Must contain at least one alphabetical letter (blocks names containing only numbers or only symbols/spaces)
+    const hasLetter = /[A-Za-z]/.test(trimmed);
+    return hasLetter;
+}
+
+function checkInputsValidity() {
+    const p1Val = p1NameInput.value.trim();
+    let isValid = validatePlayerNameFormat(p1Val) && !isVulgar(p1Val);
+    
+    if (gameMode === '1v1') {
+        const p2Val = p2NameInput.value.trim();
+        isValid = isValid && validatePlayerNameFormat(p2Val) && !isVulgar(p2Val);
+    }
+    
+    nameConfirmBtn.disabled = !isValid;
+    if (isValid) {
+        nameErrorMsg.innerText = "";
+    } else {
+        const p2Val = gameMode === '1v1' ? p2NameInput.value.trim() : "";
+        // Only display error messages if the user has entered some characters
+        if (p1Val.length > 0 || p2Val.length > 0) {
+            if (isVulgar(p1Val) || isVulgar(p2Val)) {
+                nameErrorMsg.innerText = "This player name is not allowed. Please choose another name.";
+            } else {
+                nameErrorMsg.innerText = "Please enter a valid player name.";
+            }
+        } else {
+            nameErrorMsg.innerText = "";
+        }
+    }
+}
+
+function showNameInputScreen() {
+    nameErrorMsg.innerText = "";
+    
+    // Always start empty
+    p1NameInput.value = "";
+    p2NameInput.value = "";
+    
+    if (gameMode === '1v1') {
+        p2NameGroup.classList.remove("hidden");
+    } else {
+        p2NameGroup.classList.add("hidden");
+    }
+    
+    showScreen(nameInputScreen);
+    currentState = STATE.NAME_INPUT;
+    checkInputsValidity();
+}
+
+// Keydown listeners on input fields to prevent Enter key bypass and run validation
+p1NameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        e.preventDefault();
+        if (!nameConfirmBtn.disabled) {
+            nameConfirmBtn.click();
+        }
+    }
+});
+
+p2NameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+        e.preventDefault();
+        if (!nameConfirmBtn.disabled) {
+            nameConfirmBtn.click();
+        }
+    }
+});
+
+p1NameInput.addEventListener("input", checkInputsValidity);
+p2NameInput.addEventListener("input", checkInputsValidity);
+
+nameConfirmBtn.addEventListener("click", () => {
+    const p1Val = p1NameInput.value.trim();
+    if (!validatePlayerNameFormat(p1Val)) {
+        nameErrorMsg.innerText = "Please enter a valid player name.";
+        return;
+    }
+    if (isVulgar(p1Val)) {
+        nameErrorMsg.innerText = "This player name is not allowed. Please choose another name.";
+        return;
+    }
+    
+    let p2Val = "Player 2";
+    if (gameMode === '1v1') {
+        p2Val = p2NameInput.value.trim();
+        if (!validatePlayerNameFormat(p2Val)) {
+            nameErrorMsg.innerText = "Please enter a valid player name.";
+            return;
+        }
+        if (isVulgar(p2Val)) {
+            nameErrorMsg.innerText = "This player name is not allowed. Please choose another name.";
+            return;
+        }
+    }
+    
+    // Save names in memory for this session run only
+    p1Name = p1Val;
+    p2Name = p2Val;
+    
+    initRace();
+});
+
+nameBackBtn.addEventListener("click", () => {
+    showScreen(trackSelectScreen);
+    currentState = STATE.TRACK_SELECT;
+});
+
+// Leaderboard Logic
+function loadLeaderboard(graphics, mode) {
+    const key = `miniracer_leaderboard_${graphics}_${mode}`;
+    const data = localStorage.getItem(key);
+    return data ? JSON.parse(data) : [];
+}
+
+function saveLeaderboardRecord(name, mode, trackType, carType, scoreOrTime) {
+    // Re-run validation to be 100% sure no invalid or vulgar name is saved to localStorage
+    if (!validatePlayerNameFormat(name) || isVulgar(name)) {
+        console.warn("Attempted to save invalid/vulgar name to leaderboard blocked:", name);
+        return -1;
+    }
+
+    const records = loadLeaderboard(graphicsMode, mode);
+    const dateStr = new Date().toLocaleDateString();
+    
+    records.push({
+        name,
+        graphicsMode: graphicsMode,
+        mode: mode,
+        track: trackType,
+        car: carType,
+        value: scoreOrTime,
+        date: dateStr
+    });
+    
+    // Sort: Race mode: lower is better; Drift mode: higher is better
+    if (mode === 'race') {
+        records.sort((a, b) => a.value - b.value);
+    } else {
+        records.sort((a, b) => b.value - a.value);
+    }
+    
+    // Keep only top 10
+    const top10 = records.slice(0, 10);
+    localStorage.setItem(`miniracer_leaderboard_${graphicsMode}_${mode}`, JSON.stringify(top10));
+    
+    // Return index if it made top 10, otherwise -1
+    return top10.findIndex(r => r.name === name && r.value === scoreOrTime && r.date === dateStr);
+}
+
+function sanitizeExistingLeaderboards() {
+    ['2d', '3d'].forEach(graphics => {
+        ['race', 'drift'].forEach(mode => {
+            const key = `miniracer_leaderboard_${graphics}_${mode}`;
+            const data = localStorage.getItem(key);
+            if (data) {
+                try {
+                    const records = JSON.parse(data);
+                    const cleanRecords = records.filter(r => {
+                        const name = r.name || "";
+                        // Keep only if name matches format AND is not vulgar
+                        return validatePlayerNameFormat(name) && !isVulgar(name);
+                    });
+                    localStorage.setItem(key, JSON.stringify(cleanRecords));
+                } catch (e) {
+                    console.error("Error parsing leaderboard data during sanitization", e);
+                }
+            }
+        });
+    });
+}
+// Run sanitization immediately when script is loaded
+sanitizeExistingLeaderboards();
+
+function renderLeaderboard() {
+    const records = loadLeaderboard(currentLeaderboardGraphics, currentLeaderboardTab);
+    leaderboardContent.innerHTML = "";
+    
+    // Render headers
+    const headerRow = document.createElement("div");
+    headerRow.className = "leaderboard-row header";
+    
+    if (currentLeaderboardTab === "race") {
+        headerRow.innerHTML = `
+            <span style="flex: 2; text-align: left;">POS / NAME</span>
+            <span style="flex: 3; font-size: 0.8rem; text-align: left;">TRACK / CAR / DATE</span>
+            <span style="flex: 1.5; text-align: right;">TIME</span>
+        `;
+    } else {
+        headerRow.innerHTML = `
+            <span style="flex: 2; text-align: left;">POS / NAME</span>
+            <span style="flex: 3; font-size: 0.8rem; text-align: left;">TRACK / CAR / DATE</span>
+            <span style="flex: 1.5; text-align: right;">SCORE</span>
+        `;
+    }
+    leaderboardContent.appendChild(headerRow);
+    
+    if (records.length === 0) {
+        const emptyRow = document.createElement("div");
+        emptyRow.className = "leaderboard-row";
+        emptyRow.innerHTML = `<span style="width: 100%; text-align: center; color: #888;">NO RECORDS YET</span>`;
+        leaderboardContent.appendChild(emptyRow);
+        return;
+    }
+    
+    records.forEach((record, index) => {
+        const row = document.createElement("div");
+        row.className = "leaderboard-row";
+        
+        const displayName = record.name.toUpperCase();
+        const displayCar = record.car.toUpperCase();
+        const displayTrack = record.track.replace('_', ' ').toUpperCase();
+        const displayDate = record.date || new Date().toLocaleDateString();
+        
+        if (currentLeaderboardTab === "race") {
+            row.innerHTML = `
+                <span style="flex: 2; text-align: left;">#${index + 1} ${displayName}</span>
+                <span style="flex: 3; font-size: 0.8rem; color: #8a95a5; text-align: left;">${displayTrack} (${displayCar}) - ${displayDate}</span>
+                <span style="flex: 1.5; color: var(--neon-blue); text-align: right;">${formatTime(record.value)}</span>
+            `;
+        } else {
+            row.innerHTML = `
+                <span style="flex: 2; text-align: left;">#${index + 1} ${displayName}</span>
+                <span style="flex: 3; font-size: 0.8rem; color: #8a95a5; text-align: left;">${displayTrack} (${displayCar}) - ${displayDate}</span>
+                <span style="flex: 1.5; color: var(--neon-pink); text-align: right;">${record.value} PTS</span>
+            `;
+        }
+        leaderboardContent.appendChild(row);
+    });
+}
+
+function showLeaderboardScreen(tab = "race", graphics = "2d") {
+    currentLeaderboardTab = tab;
+    currentLeaderboardGraphics = graphics;
+    
+    // Update active tab buttons UI
+    const tab2dBtn = document.getElementById("btn-tab-2d");
+    const tab3dBtn = document.getElementById("btn-tab-3d");
+    
+    if (currentLeaderboardGraphics === "2d") {
+        tab2dBtn.classList.add("selected");
+        tab3dBtn.classList.remove("selected");
+    } else {
+        tab3dBtn.classList.add("selected");
+        tab2dBtn.classList.remove("selected");
+    }
+    
+    if (tab === "race") {
+        tabRaceBtn.classList.add("selected");
+        tabDriftBtn.classList.remove("selected");
+    } else {
+        tabDriftBtn.classList.add("selected");
+        tabRaceBtn.classList.remove("selected");
+    }
+    
+    renderLeaderboard();
+    showScreen(leaderboardScreen);
+    currentState = STATE.LEADERBOARD;
+}
+
+// Button bindings for Leaderboard Screen
+mainLeaderboardBtn.addEventListener("click", () => {
+    showLeaderboardScreen("race", graphicsMode);
+});
+
+gameoverLeaderboardBtn.addEventListener("click", () => {
+    showLeaderboardScreen(twoDMode === 'drift' ? 'drift' : 'race', graphicsMode);
+});
+
+leaderboardBackBtn.addEventListener("click", () => {
+    if (currentState === STATE.LEADERBOARD) {
+        // Go back to where we came from (Main Menu or Game Over)
+        if (gameOverScreen.classList.contains("hidden")) {
+            showScreen(menuScreen);
+            currentState = STATE.MENU;
+        } else {
+            showScreen(gameOverScreen);
+            currentState = STATE.FINISHED;
+        }
+    }
+});
+
+function clearLeaderboard() {
+    localStorage.removeItem("miniracer_leaderboard_2d_race");
+    localStorage.removeItem("miniracer_leaderboard_2d_drift");
+    localStorage.removeItem("miniracer_leaderboard_3d_race");
+    localStorage.removeItem("miniracer_leaderboard_3d_drift");
+    if (currentState === STATE.LEADERBOARD) {
+        renderLeaderboard();
+    }
+}
+window.clearLeaderboard = clearLeaderboard;
+
+clearLeaderboardBtn.addEventListener("click", () => {
+    if (confirm("Are you sure you want to clear the leaderboards?")) {
+        clearLeaderboard();
+    }
+});
+
+document.getElementById("btn-tab-2d").addEventListener("click", () => {
+    showLeaderboardScreen(currentLeaderboardTab, "2d");
+});
+
+document.getElementById("btn-tab-3d").addEventListener("click", () => {
+    showLeaderboardScreen(currentLeaderboardTab, "3d");
+});
+
+tabRaceBtn.addEventListener("click", () => {
+    showLeaderboardScreen("race", currentLeaderboardGraphics);
+});
+
+tabDriftBtn.addEventListener("click", () => {
+    showLeaderboardScreen("drift", currentLeaderboardGraphics);
+});
 
 function initRace() {
     // Blur any active element to prevent accidental re-triggering (e.g. by Space bar)
@@ -546,12 +936,33 @@ function spawnSparks(x, y, color) {
 }
 
 function spawnDriftSmoke(car) {
-    if (Math.random() < 0.4) {
-        const rx = car.x - Math.cos(car.angle) * (car.height / 2);
-        const ry = car.y - Math.sin(car.angle) * (car.height / 2);
-        const vx = (Math.random() - 0.5) * 1;
-        const vy = (Math.random() - 0.5) * 1;
-        particles.push(new Particle(rx, ry, vx, vy, Math.random() * 6 + 6, '#888', 30, 'smoke'));
+    const isDrift = (typeof twoDMode !== 'undefined' && twoDMode === 'drift');
+    const slip = Math.abs(car.angle - car.moveAngle);
+    
+    // Spawn smoke with higher probability in drift mode
+    const spawnChance = isDrift ? 0.75 : 0.4;
+    
+    if (Math.random() < spawnChance) {
+        // Calculate rear left and rear right wheel positions
+        const rlX = car.x - Math.cos(car.angle) * (car.height / 2) + Math.sin(car.angle) * (car.width / 3);
+        const rlY = car.y - Math.sin(car.angle) * (car.height / 2) - Math.cos(car.angle) * (car.width / 3);
+        
+        const rrX = car.x - Math.cos(car.angle) * (car.height / 2) - Math.sin(car.angle) * (car.width / 3);
+        const rrY = car.y - Math.sin(car.angle) * (car.height / 2) + Math.cos(car.angle) * (car.width / 3);
+        
+        // Exaggerate particles count if sliding heavily in drift mode
+        const count = (isDrift && slip > 0.12) ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+            const vx1 = (Math.random() - 0.5) * 1.5;
+            const vy1 = (Math.random() - 0.5) * 1.5;
+            const vx2 = (Math.random() - 0.5) * 1.5;
+            const vy2 = (Math.random() - 0.5) * 1.5;
+            
+            // Smoke behind rear left wheel
+            particles.push(new Particle(rlX, rlY, vx1, vy1, Math.random() * 8 + 6, '#aaaaaa', 35, 'smoke'));
+            // Smoke behind rear right wheel
+            particles.push(new Particle(rrX, rrY, vx2, vy2, Math.random() * 8 + 6, '#aaaaaa', 35, 'smoke'));
+        }
     }
 }
 
@@ -743,7 +1154,9 @@ function endRace() {
     
     const winnerAnnounce = document.getElementById("winner-announcement");
     const resultsTable = document.getElementById("results-table");
+    const alertEl = document.getElementById("leaderboard-alert");
     resultsTable.innerHTML = "";
+    alertEl.innerText = "";
     
     const isDrift = (twoDMode === 'drift');
     const finishTitle = document.querySelector("#game-over .finish-title");
@@ -764,20 +1177,42 @@ function endRace() {
         const playerWon = (sortedCars[0] === cars[0]);
         isWin = playerWon;
         if (isDrift) {
-            winnerAnnounce.innerText = `FINAL SCORE: ${cars[0].driftScore}`;
+            winnerAnnounce.innerText = `${p1Name.toUpperCase()} SCORE: ${cars[0].driftScore}`;
         } else {
-            winnerAnnounce.innerText = playerWon ? "YOU WON THE RACE!" : "AI OPPONENT WON!";
+            winnerAnnounce.innerText = playerWon ? `${p1Name.toUpperCase()} WON THE RACE!` : "AI OPPONENT WON!";
         }
         winnerAnnounce.style.textShadow = playerWon ? "0 0 15px var(--neon-blue)" : "0 0 15px var(--neon-pink)";
     } else {
         const p1Won = (sortedCars[0] === cars[0]);
         isWin = true; // In 1v1, someone always wins
         if (isDrift) {
-            winnerAnnounce.innerText = p1Won ? `PLAYER 1 WINS! SCORE: ${cars[0].driftScore}` : `PLAYER 2 WINS! SCORE: ${cars[1].driftScore}`;
+            winnerAnnounce.innerText = p1Won ? `${p1Name.toUpperCase()} WINS! SCORE: ${cars[0].driftScore}` : `${p2Name.toUpperCase()} WINS! SCORE: ${cars[1].driftScore}`;
         } else {
-            winnerAnnounce.innerText = p1Won ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!";
+            winnerAnnounce.innerText = p1Won ? `${p1Name.toUpperCase()} WINS!` : `${p2Name.toUpperCase()} WINS!`;
         }
         winnerAnnounce.style.textShadow = p1Won ? "0 0 15px var(--neon-blue)" : "0 0 15px var(--neon-pink)";
+    }
+
+    // Save leaderboard records automatically
+    if (gameMode === 'single') {
+        const playerCar = cars[0];
+        const val = isDrift ? playerCar.driftScore : (playerCar.finishedTime - startTime);
+        const rank = saveLeaderboardRecord(p1Name, isDrift ? 'drift' : 'race', selectedTrackType, p1CarType, val);
+        if (rank !== -1) {
+            alertEl.innerText = `NEW LEADERBOARD RECORD! RANK #${rank + 1}`;
+        }
+    } else {
+        const p1Car = cars[0];
+        const p2Car = cars[1];
+        const val1 = isDrift ? p1Car.driftScore : (p1Car.finishedTime - startTime);
+        const val2 = isDrift ? p2Car.driftScore : (p2Car.finishedTime - startTime);
+        const rank1 = saveLeaderboardRecord(p1Name, isDrift ? 'drift' : 'race', selectedTrackType, p1CarType, val1);
+        const rank2 = saveLeaderboardRecord(p2Name, isDrift ? 'drift' : 'race', selectedTrackType, p2CarType, val2);
+        
+        let alertMsg = "";
+        if (rank1 !== -1) alertMsg += `${p1Name.toUpperCase()}: #${rank1 + 1}! `;
+        if (rank2 !== -1) alertMsg += `${p2Name.toUpperCase()}: #${rank2 + 1}!`;
+        if (alertMsg) alertEl.innerText = "NEW RECORDS! " + alertMsg;
     }
 
     sortedCars.forEach((car, index) => {
@@ -786,9 +1221,9 @@ function endRace() {
         
         let label = "PLAYER";
         if (gameMode === 'single') {
-            label = car.isAI ? "AI OPPONENT" : "YOU";
+            label = car.isAI ? "AI OPPONENT" : p1Name.toUpperCase();
         } else {
-            label = (car === cars[0]) ? "PLAYER 1 (CYAN)" : "PLAYER 2 (MAGENTA)";
+            label = (car === cars[0]) ? `${p1Name.toUpperCase()} (CYAN)` : `${p2Name.toUpperCase()} (MAGENTA)`;
         }
         
         if (twoDMode === 'drift') {

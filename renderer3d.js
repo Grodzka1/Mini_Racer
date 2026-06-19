@@ -426,7 +426,9 @@ class Renderer3D {
 
     renderViewport(ctx, focusCar, yOffset, vpHeight, width, height, track, cars, particles) {
         // Camera setup
-        const camAngle = focusCar.angle;
+        const isDriftMode = (typeof twoDMode !== 'undefined' && twoDMode === 'drift');
+        // In Drift Mode, the camera tracks the movement direction to keep the camera stable while the car slides sideways
+        const camAngle = isDriftMode ? focusCar.moveAngle : focusCar.angle;
         // Position camera behind focus car
         const camX = focusCar.x - Math.cos(camAngle) * this.camDistance;
         const camY = focusCar.y - Math.sin(camAngle) * this.camDistance;
@@ -489,6 +491,29 @@ class Renderer3D {
                     proj: p,
                     obj: obj
                 });
+            }
+        });
+
+        // 2.5. Add skid marks (drift trails) to draw tasks
+        cars.forEach(car => {
+            for (let i = 0; i < car.driftTrail.length; i++) {
+                const trail = car.driftTrail[i];
+                const z1 = this.getElevationAt(trail.x1, trail.y1);
+                const z2 = this.getElevationAt(trail.x2, trail.y2);
+                
+                const p1 = this.project(trail.x1, trail.y1, z1, camX, camY, camAngle, width, height, yOffset, camZ);
+                const p2 = this.project(trail.x2, trail.y2, z2, camX, camY, camAngle, width, height, yOffset, camZ);
+                
+                if (p1.depth >= 2 && p2.depth >= 2) {
+                    const depth = (p1.depth + p2.depth) / 2;
+                    drawTasks.push({
+                        depth: depth,
+                        type: 'skid',
+                        p1,
+                        p2,
+                        alpha: 0.45 * (i / car.driftTrail.length)
+                    });
+                }
             }
         });
 
@@ -754,6 +779,13 @@ class Renderer3D {
 
                 // Compute relative heading to camera
                 let yawAngle = visualAngle - camAngle;
+                
+                // Exaggerate visual yaw in Drift Mode to make sliding sideways extremely visible in 3D
+                if (isDriftMode && !car.isAI) {
+                    const slip = car.angle - car.moveAngle;
+                    yawAngle += slip * 1.5;
+                }
+                
                 yawAngle = Math.atan2(Math.sin(yawAngle), Math.cos(yawAngle));
 
                 if (this.lfaLoaded) {
@@ -796,6 +828,15 @@ class Renderer3D {
                     ctx.fillStyle = part.color;
                     ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
                 }
+                ctx.restore();
+            } else if (task.type === 'skid') {
+                ctx.save();
+                ctx.strokeStyle = `rgba(0, 0, 0, ${task.alpha})`;
+                ctx.lineWidth = Math.max(1, 10 / task.depth);
+                ctx.beginPath();
+                ctx.moveTo(task.p1.x, task.p1.y);
+                ctx.lineTo(task.p2.x, task.p2.y);
+                ctx.stroke();
                 ctx.restore();
             } else if (task.type === 'gantry') {
                 const { p1Base, p1Top, p1TrussBot, p2Base, p2Top, p2TrussBot } = task;

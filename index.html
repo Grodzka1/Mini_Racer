@@ -54,6 +54,7 @@
             </div>
 
             <button id="btn-next" class="btn btn-start" disabled>SELECT MODE TO CONTINUE</button>
+            <button id="btn-leaderboard" class="btn btn-mode" style="margin-top: 10px; width: 100%; max-width: 420px;">LEADERBOARD</button>
             <button id="btn-menu-back" class="btn btn-mode" style="margin-top: 10px;">BACK</button>
 
             <!-- Instructions panel -->
@@ -68,6 +69,44 @@
                     <p>Accelerate/Brake: <strong>W / S</strong></p>
                     <p>Steer: <strong>A / D</strong></p>
                 </div>
+            </div>
+        </div>
+
+        <!-- PLAYER NAME INPUT SCREEN -->
+        <div id="name-input-screen" class="menu-container hidden">
+            <h2 class="finish-title">PLAYER DETAILS</h2>
+            <div id="name-inputs-container" style="width: 100%;">
+                <div class="name-input-group" id="p1-name-group">
+                    <label for="player1-name">PLAYER 1 NAME</label>
+                    <input type="text" id="player1-name" class="neon-input" maxlength="16" placeholder="Player 1">
+                </div>
+                <div class="name-input-group hidden" id="p2-name-group">
+                    <label for="player2-name">PLAYER 2 NAME</label>
+                    <input type="text" id="player2-name" class="neon-input" maxlength="16" placeholder="Player 2">
+                </div>
+            </div>
+            <div id="name-error-msg" class="error-msg text-neon-pink" style="margin: 15px 0; font-size: 0.9rem; min-height: 1.2rem; color: #e74c3c;"></div>
+            <button id="btn-name-confirm" class="btn btn-start">CONFIRM & START</button>
+            <button id="btn-name-back" class="btn btn-mode" style="margin-top: 10px;">BACK</button>
+        </div>
+
+        <!-- LEADERBOARD SCREEN -->
+        <div id="leaderboard-screen" class="menu-container hidden" style="max-width: 800px; width: 90%;">
+            <h2 class="finish-title">TOP 10 LEADERBOARDS</h2>
+            <div class="leaderboard-tabs" id="leaderboard-graphics-tabs" style="margin-bottom: 8px;">
+                <button id="btn-tab-2d" class="btn btn-mode selected">2D MODE</button>
+                <button id="btn-tab-3d" class="btn btn-mode">3D MODE</button>
+            </div>
+            <div class="leaderboard-tabs">
+                <button id="btn-tab-race" class="btn btn-mode selected">RACE MODE</button>
+                <button id="btn-tab-drift" class="btn btn-mode">DRIFT MODE</button>
+            </div>
+            <div class="leaderboard-table" id="leaderboard-content" style="width: 100%;">
+                <!-- Leaderboard records injected dynamically -->
+            </div>
+            <div style="display: flex; gap: 15px; width: 100%; max-width: 420px; margin-top: 10px;">
+                <button id="btn-clear-leaderboard" class="btn btn-mode" style="border-color: #e74c3c; color: #e74c3c; flex: 1;">CLEAR</button>
+                <button id="btn-leaderboard-back" class="btn btn-mode" style="flex: 1;">BACK</button>
             </div>
         </div>
 
@@ -189,11 +228,15 @@
         <div id="game-over" class="menu-container hidden">
             <h2 class="finish-title">RACE FINISHED</h2>
             <div id="winner-announcement" class="winner-glow">PLAYER 1 WINS!</div>
+            <div id="leaderboard-alert" class="winner-glow" style="font-size: 1.2rem; color: var(--neon-blue); margin: 5px 0;"></div>
             <div class="results-table" id="results-table">
                 <!-- Dynamic times injected here -->
             </div>
             <button id="btn-restart" class="btn btn-start">RACE AGAIN</button>
-            <button id="btn-menu" class="btn btn-mode">MAIN MENU</button>
+            <div class="btn-gameover-row" style="margin-top: 10px;">
+                <button id="btn-gameover-leaderboard" class="btn btn-mode">LEADERBOARD</button>
+                <button id="btn-menu" class="btn btn-mode">MAIN MENU</button>
+            </div>
         </div>
     </div>
 

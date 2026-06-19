@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MINI RACER - Arcade Racing & Drift Experience</title>
+    <meta name="description" content="Race through neon-inspired tracks in 2D and 3D. Master drift mode, defeat AI opponents, and chase the best scores in MINI RACER.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800;900&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="presentation.css">
+</head>
+<body>
+    <!-- Background Grid & Glows -->
+    <div class="cyber-grid"></div>
+    <div class="glow-orb orb-1"></div>
+    <div class="glow-orb orb-2"></div>
+
+    <!-- Navigation Header -->
+    <header class="navbar">
+        <div class="logo">
+            <span class="text-neon-cyan">MINI</span>
+            <span class="text-neon-pink">RACER</span>
+        </div>
+        <nav class="nav-links">
+            <a href="#hero">Home</a>
+            <a href="#features">Features</a>
+            <a href="#modes">Modes</a>
+            <a href="#leaderboard">Leaderboard</a>
+            <a href="#images">Images</a>
+            <a href="#controls">Controls</a>
+            <a href="#about">About</a>
+        </nav>
+        <a href="index.html" class="btn btn-nav btn-neon-cyan">
+            <span>PLAY NOW</span>
+            <i class="fa-solid fa-gamepad"></i>
+        </a>
+        <button class="mobile-nav-toggle" id="mobileNavToggle" aria-label="Toggle Menu">
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+    </header>
+
+    <!-- Mobile Navigation Menu -->
+    <div class="mobile-menu" id="mobileMenu">
+        <a href="#hero">Home</a>
+        <a href="#features">Features</a>
+        <a href="#modes">Modes</a>
+        <a href="#leaderboard">Leaderboard</a>
+        <a href="#images">Images</a>
+        <a href="#controls">Controls</a>
+        <a href="#about">About</a>
+        <a href="index.html" class="btn btn-neon-cyan" style="margin-top: 2rem;">
+            <span>PLAY NOW</span>
+            <i class="fa-solid fa-gamepad"></i>
+        </a>
+    </div>
+
+    <!-- Main Container -->
+    <main>
+        <!-- Hero Section -->
+        <section id="hero" class="hero-section">
+            <div class="hero-content">
+                <div class="hero-badge">
+                    <i class="fa-solid fa-bolt text-neon-pink"></i>
+                    <span>ARCADE RACING & DRIFT EXPERIENCE</span>
+                </div>
+                <h1 class="hero-title">
+                    <span class="text-neon-cyan glow-text-cyan">MINI</span>
+                    <span class="text-neon-pink glow-text-pink">RACER</span>
+                </h1>
+                <p class="hero-description">
+                    Race through neon-inspired tracks in 2D and 3D, master drift mode, defeat AI opponents, and chase the best scores.
+                </p>
+                <div class="hero-actions">
+                    <a href="index.html" class="btn btn-hero btn-neon-pink">
+                        <span>PLAY NOW</span>
+                        <i class="fa-solid fa-circle-play"></i>
+                    </a>
+                    <a href="#features" class="btn btn-hero btn-secondary">
+                        <span>EXPLORE FEATURES</span>
+                        <i class="fa-solid fa-arrow-down"></i>
+                    </a>
+                </div>
+            </div>
+            <div class="hero-visual">
+                <div class="featured-vehicle-box">
+                    <img src="photos/lexus.png" alt="Featured Vehicle - Lexus" class="featured-car-img">
+                </div>
+            </div>
+        </section>
+
+        <!-- Features Section -->
+        <section id="features" class="features-section section-padding">
+            <div class="section-header">
+                <h2 class="section-title">GAME <span class="text-neon-cyan">FEATURES</span></h2>
+                <div class="section-divider"></div>
+                <p class="section-subtitle">Discover the thrill and elements driving MINI RACER</p>
+            </div>
+            <div class="features-grid">
+                <!-- Card 1 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-layer-group text-neon-cyan"></i>
+                    </div>
+                    <h3>2D Racing</h3>
+                    <p>Classic arcade-style top-down view offering precision controls and retro gameplay feel.</p>
+                </div>
+                <!-- Card 2 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-cube text-neon-pink"></i>
+                    </div>
+                    <h3>3D Racing</h3>
+                    <p>Immersive perspective mode that brings depth and speed to the neon tracks.</p>
+                </div>
+                <!-- Card 3 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <span style="font-size: 2.2rem; filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.6)); display: inline-block; line-height: 1;">🏎️</span>
+                    </div>
+                    <h3>Drift Mode</h3>
+                    <p>Slide around corners, maintain high speeds, and stack drift points for the ultimate high score.</p>
+                </div>
+                <!-- Card 4 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-flag-checkered text-neon-pink"></i>
+                    </div>
+                    <h3>Race Mode</h3>
+                    <p>Classic competitive format. Reach the checkpoints, complete laps, and claim victory.</p>
+                </div>
+                <!-- Card 5 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-robot text-neon-cyan"></i>
+                    </div>
+                    <h3>AI Opponents</h3>
+                    <p>Compete against intelligent virtual drivers that dynamically react to the track and your moves.</p>
+                </div>
+                <!-- Card 6 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-route text-neon-pink"></i>
+                    </div>
+                    <h3>Multiple Tracks</h3>
+                    <p>Unique track configurations with varying complexities designed to challenge your skills.</p>
+                </div>
+                <!-- Card 7 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-car text-neon-cyan"></i>
+                    </div>
+                    <h3>Car Selection</h3>
+                    <p>Choose from different vehicles, each with custom performance statistics tailored for your style.</p>
+                </div>
+                <!-- Card 8 -->
+                <div class="feature-card">
+                    <div class="card-icon">
+                        <i class="fa-solid fa-truck text-neon-pink"></i>
+                    </div>
+                    <h3>Car Classes</h3>
+                    <p>Choose between different vehicle types with unique handling and performance characteristics.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Game Modes Section -->
+        <section id="modes" class="modes-section section-padding">
+            <div class="section-header">
+                <h2 class="section-title">GAME <span class="text-neon-pink">MODES</span></h2>
+                <div class="section-divider pink"></div>
+                <p class="section-subtitle">Pick your style of driving and master the asphalt</p>
+            </div>
+            <div class="modes-container">
+                <!-- Mode 1 -->
+                <div class="mode-item">
+                    <div class="mode-info">
+                        <span class="mode-number">01</span>
+                        <h3>Race Mode</h3>
+                        <p>Put your foot to the floor in a traditional racing match. Complete laps as fast as possible, navigate challenging corners, and fight your way to the top spot on the podium.</p>
+                    </div>
+                    <div class="mode-display">
+                        <img src="photos/race3d.jpg.png" alt="Race Mode" class="mode-img">
+                    </div>
+                </div>
+                <!-- Mode 2 -->
+                <div class="mode-item reverse">
+                    <div class="mode-info">
+                        <span class="mode-number">02</span>
+                        <h3>Drift Mode</h3>
+                        <p>Points are awarded for style, angle, and speed. Lose traction on purpose to execute flawless drifts around tight bends. String combinations together without hitting barriers to score massive bonuses.</p>
+                    </div>
+                    <div class="mode-display">
+                        <img src="photos/drift3d.jpg.png" alt="Drift Mode" class="mode-img">
+                    </div>
+                </div>
+                <!-- Mode 3 -->
+                <div class="mode-item">
+                    <div class="mode-info">
+                        <span class="mode-number">03</span>
+                        <h3>1v1 Mode</h3>
+                        <p>Go head-to-head. Test your racing lines and defensive maneuvers against an opponent in a high-stakes duel where even a single mistake can cost you the race.</p>
+                    </div>
+                    <div class="mode-display">
+                        <img src="photos/race2d.jpg.png" alt="1v1 Mode" class="mode-img">
+                    </div>
+                </div>
+                <!-- Mode 4 -->
+                <div class="mode-item reverse">
+                    <div class="mode-info">
+                        <span class="mode-number">04</span>
+                        <h3>Single Player</h3>
+                        <p>Hone your driving techniques, memorize track layouts, beat AI drivers, and push for personal best lap times without the pressure of online competition.</p>
+                    </div>
+                    <div class="mode-display">
+                        <img src="photos/drift2d.jpg.png" alt="Single Player" class="mode-img">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Leaderboard Section -->
+        <section id="leaderboard" class="leaderboard-section section-padding">
+            <div class="section-header">
+                <h2 class="section-title">TOP 10 <span class="text-neon-cyan">LEADERBOARD</span></h2>
+                <div class="section-divider"></div>
+                <p class="section-subtitle">Chase the ultimate records and secure your spot on the grid</p>
+            </div>
+            
+            <div class="leaderboard-info-box">
+                <p class="info-text">
+                    <i class="fa-solid fa-circle-info text-neon-cyan"></i>
+                    Mini Racer automatically filters out vulgar/offensive player names using a multilingual name validation system and saves the top 10 results locally in your browser's <strong>localStorage</strong>.
+                </p>
+            </div>
+
+            <div class="leaderboard-grid">
+                <!-- 2D Race Leaderboard Card -->
+                <div class="leaderboard-card neon-card-cyan">
+                    <div class="card-header">
+                        <i class="fa-solid fa-stopwatch text-neon-cyan"></i>
+                        <h3>2D RACE LEADERBOARD</h3>
+                        <span class="sort-info">Lower time is better</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="leaderboard-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Player</th>
+                                    <th>Track</th>
+                                    <th>Car</th>
+                                    <th>Time</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-2d-race-body">
+                                <!-- Dynamically populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 2D Drift Leaderboard Card -->
+                <div class="leaderboard-card neon-card-pink">
+                    <div class="card-header">
+                        <i class="fa-solid fa-angles-right text-neon-pink"></i>
+                        <h3>2D DRIFT LEADERBOARD</h3>
+                        <span class="sort-info">Higher score is better</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="leaderboard-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Player</th>
+                                    <th>Track</th>
+                                    <th>Car</th>
+                                    <th>Score</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-2d-drift-body">
+                                <!-- Dynamically populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 3D Race Leaderboard Card -->
+                <div class="leaderboard-card neon-card-cyan">
+                    <div class="card-header">
+                        <i class="fa-solid fa-stopwatch text-neon-cyan"></i>
+                        <h3>3D RACE LEADERBOARD</h3>
+                        <span class="sort-info">Lower time is better</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="leaderboard-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Player</th>
+                                    <th>Track</th>
+                                    <th>Car</th>
+                                    <th>Time</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-3d-race-body">
+                                <!-- Dynamically populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 3D Drift Leaderboard Card -->
+                <div class="leaderboard-card neon-card-pink">
+                    <div class="card-header">
+                        <i class="fa-solid fa-angles-right text-neon-pink"></i>
+                        <h3>3D DRIFT LEADERBOARD</h3>
+                        <span class="sort-info">Higher score is better</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="leaderboard-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Player</th>
+                                    <th>Track</th>
+                                    <th>Car</th>
+                                    <th>Score</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-3d-drift-body">
+                                <!-- Dynamically populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Images Section -->
+        <section id="images" class="screenshots-section section-padding">
+            <div class="section-header">
+                <h2 class="section-title">GAME <span class="text-neon-cyan">IMAGES</span></h2>
+                <div class="section-divider"></div>
+                <p class="section-subtitle">A visual look into the high-speed action of MINI RACER</p>
+            </div>
+            
+            <div class="gallery-grid">
+                <!-- Screenshot 1 -->
+                <div class="gallery-card" data-screenshot="Main Menu" data-src="photos/hero.jpg.png">
+                    <img src="photos/hero.jpg.png" alt="Main Menu" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">Main Menu</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+                <!-- Screenshot 2 -->
+                <div class="gallery-card" data-screenshot="2D Race" data-src="photos/race2d.jpg.png">
+                    <img src="photos/race2d.jpg.png" alt="2D Race" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">2D Race</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+                <!-- Screenshot 3 -->
+                <div class="gallery-card" data-screenshot="2D Drift" data-src="photos/drift2d.jpg.png">
+                    <img src="photos/drift2d.jpg.png" alt="2D Drift" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">2D Drift</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+                <!-- Screenshot 4 -->
+                <div class="gallery-card" data-screenshot="3D Race" data-src="photos/race3d.jpg.png">
+                    <img src="photos/race3d.jpg.png" alt="3D Race" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">3D Race</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+                <!-- Screenshot 5 -->
+                <div class="gallery-card" data-screenshot="3D Drift" data-src="photos/drift3d.jpg.png">
+                    <img src="photos/drift3d.jpg.png" alt="3D Drift" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">3D Drift</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+                <!-- Screenshot 6 -->
+                <div class="gallery-card" data-screenshot="Car Selection" data-src="photos/carselect.jpg.png">
+                    <img src="photos/carselect.jpg.png" alt="Car Selection" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">Car Selection</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+                <!-- Screenshot 7 -->
+                <div class="gallery-card" data-screenshot="Track Selection" data-src="photos/trackselect.jpg.png">
+                    <img src="photos/trackselect.jpg.png" alt="Track Selection" class="gallery-img">
+                    <div class="gallery-overlay">
+                        <span class="overlay-title">Track Selection</span>
+                        <span class="overlay-action">Click to view <i class="fa-solid fa-expand"></i></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Controls Section -->
+        <section id="controls" class="controls-section section-padding">
+            <div class="section-header">
+                <h2 class="section-title">GAME <span class="text-neon-pink">CONTROLS</span></h2>
+                <div class="section-divider pink"></div>
+                <p class="section-subtitle">Learn the layouts to navigate every track perfectly</p>
+            </div>
+            
+            <div class="controls-grid">
+                <!-- Player 1 Controls -->
+                <div class="control-box p1-controls">
+                    <div class="control-header">
+                        <i class="fa-solid fa-gamepad text-neon-cyan"></i>
+                        <h3>PLAYER 1</h3>
+                    </div>
+                    <div class="keys-container">
+                        <div class="key-row">
+                            <div class="key-wrapper">
+                                <span class="key"><i class="fa-solid fa-arrow-up"></i></span>
+                                <span class="key-label">Accelerate</span>
+                            </div>
+                        </div>
+                        <div class="key-row mt-1">
+                            <div class="key-wrapper">
+                                <span class="key"><i class="fa-solid fa-arrow-left"></i></span>
+                                <span class="key-label">Steer Left</span>
+                            </div>
+                            <div class="key-wrapper">
+                                <span class="key"><i class="fa-solid fa-arrow-down"></i></span>
+                                <span class="key-label">Brake / Rev</span>
+                            </div>
+                            <div class="key-wrapper">
+                                <span class="key"><i class="fa-solid fa-arrow-right"></i></span>
+                                <span class="key-label">Steer Right</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Player 2 Controls -->
+                <div class="control-box p2-controls">
+                    <div class="control-header">
+                        <i class="fa-solid fa-keyboard text-neon-pink"></i>
+                        <h3>PLAYER 2</h3>
+                    </div>
+                    <div class="keys-container">
+                        <div class="key-row">
+                            <div class="key-wrapper">
+                                <span class="key">W</span>
+                                <span class="key-label">Accelerate</span>
+                            </div>
+                        </div>
+                        <div class="key-row mt-1">
+                            <div class="key-wrapper">
+                                <span class="key">A</span>
+                                <span class="key-label">Steer Left</span>
+                            </div>
+                            <div class="key-wrapper">
+                                <span class="key">S</span>
+                                <span class="key-label">Brake / Rev</span>
+                            </div>
+                            <div class="key-wrapper">
+                                <span class="key">D</span>
+                                <span class="key-label">Steer Right</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- About Section -->
+        <section id="about" class="about-section section-padding">
+            <div class="section-header">
+                <h2 class="section-title">ABOUT <span class="text-neon-cyan">THE PROJECT</span></h2>
+                <div class="section-divider"></div>
+            </div>
+            <div class="about-content">
+                <p class="about-text">
+                    MINI RACER is a personal arcade racing project built with JavaScript. It includes 2D and 3D gameplay, race and drift modes, multiple vehicle classes, AI opponents, custom tracks, and scoring systems.
+                </p>
+                <div class="project-tags">
+                    <span class="tag">HTML5 Canvas</span>
+                    <span class="tag">Vanilla JS</span>
+                    <span class="tag">CSS Grid</span>
+                    <span class="tag">Cyberpunk Aesthetics</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="footer-content">
+            <div class="footer-logo">
+                <span class="text-neon-cyan">MINI</span>
+                <span class="text-neon-pink">RACER</span>
+            </div>
+            <div class="footer-copyright">
+                MINI RACER &copy; 2026
+            </div>
+        </div>
+    </footer>
+
+    <!-- Lightbox Modal -->
+    <div class="lightbox" id="lightbox">
+        <button class="lightbox-close" id="lightboxClose" aria-label="Close Lightbox">&times;</button>
+        <div class="lightbox-content">
+            <div class="lightbox-image-container">
+                <!-- If the user adds actual image files, they will be loaded here. Otherwise, a beautiful cyber placeholder. -->
+                <div id="lightboxPlaceholder" class="lightbox-placeholder">
+                    <i class="fa-solid fa-gamepad" id="lightboxIcon"></i>
+                    <h3 id="lightboxLabel">Screenshot</h3>
+                    <p class="placeholder-tip">To replace this with an actual screenshot, place an image file in your assets folder and update the data-src attribute of the gallery card.</p>
+                </div>
+                <img src="" alt="Screenshot" id="lightboxImage" style="display: none;">
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom JavaScript -->
+    <script src="presentation.js"></script>
+</body>
+</html>
